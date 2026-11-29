@@ -83,6 +83,13 @@ instead of 85 and leave no event loop unclosed.
   one MP3 of 20.9 s. Left as it is: when NVDA closes during a join, FFmpeg
   finishes `<name> (joined).mp4` but nothing replaces the first file with it,
   so the parts, the joined copy and `(parts).txt` stay; nothing is lost.
+  Seen live on 2026-11-29: at 04:21:33 FFmpeg ended ("Error during demuxing:
+  I/O error") two seconds after two LinkLayer messages and a StreamStatus one;
+  the room info still gave the same stream address, which answered 404 to all
+  six tries (04:21:36 to 04:22:36), and "Recording stopped" was said. The room
+  stayed `status` 2 with the address still 404 until TikTok ended it at
+  04:26:36 (ControlMessage STREAM_ENDED). The video, one file, holds
+  01:50:21 to 04:21:33 whole (2:31:12).
 
 ## Events
 
@@ -296,7 +303,9 @@ are right.
   before turning it on again, silently moving to Followers. A key pressed
   unheard like that is the likeliest cause of the jump, but it stays unproven.
   Watched the same way on 2026-11-22 (3 h 24 min, about 410 navigation keys):
-  every key right again; F44-F46 were found then.
+  every key right again; F44-F46 were found then. And on 2026-11-29 (2 h 36 min,
+  232 navigation keys): every key right; no reconnection came, so F44 was not
+  exercised, and the only end said was the real one.
   With the files kept, the events file's line was not saved in
   `tiktokLiveReader-positions.json` (`TRACKED_KEYS` lacked it), so after NVDA
   restarted it started again at the first line; it is saved now. Ruled out:
@@ -330,6 +339,11 @@ are right.
   2026-11-14, nor in F41's test. Asked whether the add-on should guard against
   it (rewriting a file whole when it is shorter than what was written), the
   user would rather not keep the files in a synchronised folder.
+  On 2026-11-29 it showed at clearing: two seconds after the add-on emptied
+  the files at connecting (01:50:09), events.txt read as the last session's
+  1894 lines (ziki_music's) for 75 s; the add-on's first append (01:51:26) went
+  into the empty file, so only pCloud's view was old. The user read nothing
+  in those 75 s.
 
 ## Not issues
 

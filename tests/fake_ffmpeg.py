@@ -1,7 +1,8 @@
 """Stands in for FFmpeg in the recorder tests: the output path is the last
 argument; an input address containing "fail" ends it at once with an error, one
-containing "cut" ends by itself soon after starting (the stream was cut), and
-otherwise it writes "recording" to the output, waits for "q" on its input and
+containing "silent" waits for "q" without writing anything (an address that does
+not answer), one containing "cut" ends by itself soon after starting (the stream
+was cut), and otherwise it writes "recording" to the output, waits for "q" on its input and
 writes "done". With FAKE_FFMPEG_DEAF set it ignores "q". With "-f concat" it
 joins the listed files' text into the output (with FAKE_FFMPEG_JOIN_FAILS set it
 fails instead)."""
@@ -26,6 +27,9 @@ if "concat" in sys.argv:
 if "fail" in source:
 	sys.stderr.write("Server returned 404 Not Found\n")
 	sys.exit(1)
+if "silent" in source:
+	sys.stdin.read(1)
+	sys.exit(0)
 with open(output, "w", encoding="utf-8") as out:
 	out.write("recording\n")
 	out.write(" ".join(sys.argv[1:]) + "\n")

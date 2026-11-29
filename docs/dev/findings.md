@@ -90,6 +90,24 @@ instead of 85 and leave no event loop unclosed.
   stayed `status` 2 with the address still 404 until TikTok ended it at
   04:26:36 (ControlMessage STREAM_ENDED). The video, one file, holds
   01:50:21 to 04:21:33 whole (2:31:12).
+- F47 Fixed on 2026-11-29, at the user's poll after that live: the six tries of
+  F45 gave up after a minute, so a stream TikTok served again later while the
+  room went on would not have been recorded. FFmpeg is now started again every
+  10 s for as long as the recording goes on: until the plugin stops it (the
+  live's end, switching off) or the room info's `status` is 4 (ended; 2 while
+  live, and still 2 for the five minutes without a stream). Only the first try
+  of each cut logs warnings, the rest go to the debug log; a failed start logs
+  one warning, not two (its `stop()` no longer repeats the error). Checking it
+  with real FFmpeg found the start's test too weak: FFmpeg was taken for
+  recording when alive after 2 s, but an address that refuses the connection
+  keeps it waiting 5.6 s on Windows before it fails, and writes nothing, so a
+  25 s cut left five empty parts and broke the join. A start now counts once
+  FFmpeg has written to its file (at most 15 s, then it is stopped), the join
+  leaves out empty and missing parts, and a recording's name moves to the next
+  second when the file is there already (two recordings in one second would
+  have been written over by FFmpeg's `-y`, and the new test would have seen
+  the old file's data). Real FFmpeg on the host, 25 s cut: one MP4 of 22.0 s
+  in two parts; a short cut gave one MP3 of 21.5 s.
 
 ## Events
 

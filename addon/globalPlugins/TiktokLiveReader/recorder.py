@@ -7,6 +7,7 @@ import json
 import os
 import subprocess
 import threading
+import time
 from pathlib import Path
 
 from logHandler import log
@@ -24,13 +25,16 @@ OUTPUT = {
 }
 FLUSH = ["-flush_packets", "1"]
 CREATE_NO_WINDOW = 0x08000000
-# How long FFmpeg is watched after starting: a wrong address ends it at once.
-SETTLE = 2.0
-# How often a recording's FFmpeg is looked at, and how it is started again when it
-# ended by itself (TikTok cut the stream, F45): tries, and the pause between them.
+# The longest FFmpeg may take to write the first of the stream: a wrong address ends
+# it, one that does not answer can keep it waiting (F47). How often that is looked at.
+SETTLE = 15.0
+SETTLE_STEP = 0.1
+# How often a recording's FFmpeg is looked at, and the pause between its starts
+# again when it ended by itself (TikTok cut the stream, F45), tried for as long as
+# the room is live (F47); the room info's status once TikTok has ended it.
 WATCH = 1.0
-RESTART_TRIES = 6
 RESTART_PAUSE = 10.0
+ROOM_ENDED = 4
 # The longest joining a recording's parts may take.
 JOIN_TIMEOUT = 600
 LOG_PATH = settings.CONFIG_DIR / "tiktokLiveReader-ffmpeg.log"
@@ -60,10 +64,16 @@ def stream_url(room_info, quality):
 
 
 def file_path(folder, username, quality, now=None):
-	"""``folder``/<date time host>.mp4 (.mp3 for audio), named as archives are."""
-	stamp = (now or datetime.datetime.now()).strftime("%Y-%m-%d %H-%M-%S")
+	"""``folder``/<date time host>.mp4 (.mp3 for audio), named as archives are; a
+	second later while that name is taken (FFmpeg would write over the file)."""
+	now = now or datetime.datetime.now()
 	host = store.safe_name(username) or "unknown"
-	return Path(folder) / f"{stamp} {host}{EXTENSIONS.get(quality, EXTENSIONS['video'])}"
+	extension = EXTENSIONS.get(quality, EXTENSIONS["video"])
+	while True:
+		path = Path(folder) / f"{now:%Y-%m-%d %H-%M-%S} {host}{extension}"
+		if not path.exists():
+			return path
+		now += datetime.timedelta(seconds=1)
 
 
 def part_path(first, number):
@@ -84,9 +94,12 @@ def join(command, files):
 	"""Join a recording's ``files`` into the first, copied (not encoded) by FFmpeg's
 	concat demuxer, and remove the others; True when done. When FFmpeg fails, every
 	part stays as it is."""
+	first, others = files[0], files[1:]
+	files = [first, *(path for path in others if _has_data(path))]
 	if len(files) < 2:
+		for path in others:
+			_remove(path)
 		return True
-	first = files[0]
 	listing = first.with_name(f"{first.stem} (parts).txt")
 	joined = first.with_name(f"{first.stem} (joined){first.suffix}")
 	try:
@@ -113,7 +126,7 @@ def join(command, files):
 			_remove(joined)
 			return False
 		os.replace(joined, first)
-		for path in files[1:]:
+		for path in others:
 			_remove(path)
 		return True
 	except (OSError, subprocess.SubprocessError):
@@ -122,6 +135,20 @@ def join(command, files):
 		return False
 	finally:
 		_remove(listing)
+
+
+def _close_input(process):
+	try:
+		process.stdin.close()
+	except OSError:
+		pass
+
+
+def _has_data(path):
+	try:
+		return path.stat().st_size > 0
+	except OSError:
+		return False
 
 
 def _remove(path):
@@ -133,12 +160,14 @@ def _remove(path):
 
 class Recorder:
 	"""One FFmpeg process copying a stream into a file. ``command`` is FFmpeg's
-	path, or a list that starts FFmpeg (the tests' stand-in)."""
+	path, or a list that starts FFmpeg (the tests' stand-in); ``quiet`` logs its
+	failures for debugging only (a stream tried again and again)."""
 
-	def __init__(self, command):
+	def __init__(self, command, quiet=False):
 		self._command = _command_list(command)
 		self._process = None
 		self._lock = threading.Lock()
+		self._report = log.debugWarning if quiet else log.warning
 		self.path = None
 
 	@property
@@ -147,8 +176,9 @@ class Recorder:
 		return process is not None and process.poll() is None
 
 	def start(self, url, path, settle=None):
-		"""Copy ``url`` into ``path``; False when FFmpeg could not start or ended
-		within ``settle`` seconds (its error is in NVDA's log)."""
+		"""Copy ``url`` into ``path``; True once FFmpeg has written to it, False when
+		FFmpeg could not start, ended, or wrote nothing within ``settle`` seconds (its
+		error is in NVDA's log)."""
 		path = Path(path)
 		settle = SETTLE if settle is None else settle
 		with self._lock:
@@ -180,11 +210,21 @@ class Recorder:
 				self._process = None
 				return False
 			self.path = path
-		try:
-			self._process.wait(settle)
-		except subprocess.TimeoutExpired:
-			return True
-		log.warning(f"TikTok Live Reader: FFmpeg ended at once: {_errors()}")
+			process = self._process
+		deadline = time.monotonic() + settle
+		while process.poll() is None:
+			if _has_data(path):
+				return True
+			if time.monotonic() >= deadline:
+				self._report(f"TikTok Live Reader: FFmpeg wrote nothing in {settle:g} s: {_errors()}")
+				self.stop()
+				return False
+			time.sleep(SETTLE_STEP)
+		self._report(f"TikTok Live Reader: FFmpeg ended at once: {_errors()}")
+		with self._lock:
+			if self._process is process:
+				self._process = None
+		_close_input(process)
 		return False
 
 	def stop(self, timeout=5.0):
@@ -207,11 +247,8 @@ class Recorder:
 				process.wait()
 		else:
 			if process.returncode:
-				log.warning(f"TikTok Live Reader: FFmpeg stopped with {process.returncode}: {_errors()}")
-			try:
-				process.stdin.close()
-			except OSError:
-				pass
+				self._report(f"TikTok Live Reader: FFmpeg stopped with {process.returncode}: {_errors()}")
+			_close_input(process)
 
 
 class _Parts:
@@ -289,8 +326,8 @@ class LiveRecording:
 		done(started)
 
 	def _watch(self, parts):
-		"""Start FFmpeg again whenever it ends by itself; when it cannot be, the
-		recording ends and ``lost`` is told."""
+		"""Start FFmpeg again whenever it ends by itself; when TikTok has ended the
+		room first, the recording ends and ``lost`` is told."""
 		while not parts.stopped.wait(WATCH):
 			recorder = self._recorder
 			if recorder is not None and recorder.recording:
@@ -314,19 +351,24 @@ class LiveRecording:
 			return
 
 	def _restart(self, parts):
-		for attempt in range(RESTART_TRIES):
-			if parts.stopped.wait(RESTART_PAUSE if attempt else 0):
-				return False
+		"""Start FFmpeg into a new part, at once and then every RESTART_PAUSE, until
+		it records (True), the recording is stopped or TikTok has ended the room."""
+		tries = 0
+		while not parts.stopped.wait(RESTART_PAUSE if tries else 0):
+			tries += 1
 			try:
-				url = stream_url(self._room_info(parts.username), parts.quality)
+				info = self._room_info(parts.username)
 			except Exception:
 				log.debugWarning("TikTok Live Reader: no room info to record again", exc_info=True)
 				continue
+			if (info or {}).get("status") == ROOM_ENDED:
+				return False
+			url = stream_url(info, parts.quality)
 			ffmpeg = ffmpeg_setup.executable()
 			if not (url and ffmpeg):
 				continue
 			path = part_path(parts.files[0], len(parts.files) + 1)
-			recorder = Recorder(ffmpeg)
+			recorder = Recorder(ffmpeg, quiet=tries > 1)
 			started = recorder.start(url, path)
 			with self._lock:
 				if started and not parts.stopped.is_set():

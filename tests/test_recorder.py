@@ -63,6 +63,15 @@ class FileName(unittest.TestCase):
 			recorder.file_path(folder, "ho:st?", "audio", now).name, "2026-10-15 20-30-05 host.mp3"
 		)
 
+	def test_a_name_taken_moves_to_the_next_second(self):
+		# A recording started again within the same second would be written over.
+		now = datetime.datetime(2026, 10, 15, 20, 30, 59)
+		folder = Path(tempfile.mkdtemp(dir=support.ROOT))
+		(folder / "2026-10-15 20-30-59 host.mp4").write_text("first", encoding="utf-8")
+		self.assertEqual(
+			recorder.file_path(folder, "host", "video", now).name, "2026-10-15 20-31-00 host.mp4"
+		)
+
 
 class Process(unittest.TestCase):
 	def setUp(self):
@@ -85,6 +94,16 @@ class Process(unittest.TestCase):
 		self.assertFalse(rec.start("https://cdn/fail.flv", self.path, settle=5))
 		self.assertFalse(rec.recording)
 		self.assertTrue(any("404 Not Found" in text for level, text in support.logged))
+
+	def test_an_ffmpeg_that_writes_nothing_is_stopped_as_a_failure(self):
+		# F47: an address that does not answer kept FFmpeg waiting for 5 s, past the
+		# 2 s it was watched, and counted as recording.
+		del support.logged[:]
+		rec = recorder.Recorder(FAKE_FFMPEG)
+		self.assertFalse(rec.start("https://cdn/silent.flv", self.path, settle=0.5))
+		self.assertFalse(rec.recording)
+		self.assertFalse(self.path.exists())
+		self.assertTrue(any("wrote nothing in 0.5 s" in text for level, text in support.logged))
 
 	def test_an_ffmpeg_that_does_not_finish_is_stopped(self):
 		os.environ["FAKE_FFMPEG_DEAF"] = "1"
@@ -114,6 +133,13 @@ class Joining(unittest.TestCase):
 		self.assertEqual([path.name for path in self.folder.iterdir()], [self.first.name])
 		self.assertEqual(self.first.read_text(encoding="utf-8"), "part 1\npart 2\npart 3\n")
 
+	def test_empty_and_missing_parts_are_left_out(self):
+		self.files[1].write_text("", encoding="utf-8")
+		self.files.append(recorder.part_path(self.first, 4))
+		self.assertTrue(recorder.join(FAKE_FFMPEG, self.files))
+		self.assertEqual([path.name for path in self.folder.iterdir()], [self.first.name])
+		self.assertEqual(self.first.read_text(encoding="utf-8"), "part 1\npart 3\n")
+
 	def test_parts_ffmpeg_cannot_join_stay(self):
 		os.environ["FAKE_FFMPEG_JOIN_FAILS"] = "1"
 		try:
@@ -132,17 +158,20 @@ class StartingAgain(unittest.TestCase):
 		ffmpeg = support.load("ffmpeg_setup")
 		self.addCleanup(setattr, ffmpeg, "executable", ffmpeg.executable)
 		ffmpeg.executable = lambda: FAKE_FFMPEG
-		for name, value in (("SETTLE", 0.3), ("WATCH", 0.05), ("RESTART_PAUSE", 0.05), ("RESTART_TRIES", 3)):
+		for name, value in (("SETTLE", 0.3), ("WATCH", 0.05), ("RESTART_PAUSE", 0.05)):
 			self.addCleanup(setattr, recorder, name, getattr(recorder, name))
 			setattr(recorder, name, value)
 
-	def recording(self, *addresses):
-		"""A recording whose room info gives these stream addresses in turn, the last from then on."""
-		answers = list(addresses)
+	def recording(self, *answers):
+		"""A recording whose room info gives these stream addresses (or room infos) in
+		turn, the last from then on."""
+		answers = list(answers)
+		self.asked = 0
 
 		def info(username):
-			address = answers.pop(0) if len(answers) > 1 else answers[0]
-			return room_info({"hd": address})
+			self.asked += 1
+			answer = answers.pop(0) if len(answers) > 1 else answers[0]
+			return room_info({"hd": answer}) if isinstance(answer, str) else answer
 
 		self.started, self.lost = [], []
 		live = recorder.LiveRecording(room_info=info)
@@ -168,8 +197,31 @@ class StartingAgain(unittest.TestCase):
 		self.assertIn("https://cdn/hd.flv", lines[4])
 		self.assertEqual(self.lost, [])
 
-	def test_a_stream_that_cannot_be_opened_again_ends_the_recording(self):
+	def test_a_stream_back_after_many_tries_is_recorded_again(self):
+		# F47: on 2026-11-29 the stream answered 404 for the five minutes the room stayed live.
+		del support.logged[:]
+		failing = ["https://cdn/fail.flv"] * 8
+		live = self.recording("https://cdn/cut.flv", *failing, "https://cdn/hd.flv")
+		self.assertTrue(wait_until(lambda: len(live._parts.files) == 2), "no second part")
+		self.assertEqual(self.asked, 10)
+		self.assertEqual(self.lost, [])
+		warned = [text for level, text in support.logged if level == "warning" and "404" in text]
+		self.assertEqual(len(warned), 1, "only the first try's failure is a warning")
+		self.assertTrue(live.stop())
+		self.assertTrue(wait_until(lambda: len(list(self.folder.iterdir())) == 1), "not joined")
+
+	def test_a_stream_that_does_not_come_back_is_tried_until_stopped(self):
 		live = self.recording("https://cdn/cut.flv", "https://cdn/fail.flv")
+		self.assertTrue(wait_until(lambda: self.asked > 5), "not tried again")
+		self.assertTrue(live.active)
+		self.assertTrue(live.stop())
+		self.assertEqual(self.lost, [])
+		(recording,) = self.folder.iterdir()
+		self.assertEqual(recording.read_text(encoding="utf-8").splitlines()[-1], "cut")
+
+	def test_a_room_tiktok_ended_ends_the_recording(self):
+		ended = {**room_info({"hd": "https://cdn/fail.flv"}), "status": recorder.ROOM_ENDED}
+		live = self.recording("https://cdn/cut.flv", "https://cdn/fail.flv", ended)
 		self.assertTrue(wait_until(lambda: self.lost), "not given up")
 		self.assertFalse(live.active)
 		self.assertFalse(live.stop())

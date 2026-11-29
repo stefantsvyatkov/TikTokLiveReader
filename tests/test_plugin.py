@@ -425,14 +425,15 @@ class Recording(PluginTest):
 		self.assertEqual(recording.read_text(encoding="utf-8").splitlines()[-1], "done")
 
 	def test_a_recording_that_cannot_go_on_is_said(self):
-		# F45: FFmpeg ended by itself and could not be started again.
-		for name, value in (("WATCH", 0.05), ("RESTART_PAUSE", 0.05), ("RESTART_TRIES", 2)):
+		# F45: FFmpeg ended by itself and TikTok ended the room before it could be started again.
+		for name, value in (("WATCH", 0.05), ("RESTART_PAUSE", 0.05)):
 			self.addCleanup(setattr, G.recorder, name, getattr(G.recorder, name))
 			setattr(G.recorder, name, value)
 		plugin, _log_dir = make_plugin(recording={"folder": str(self.folder)})
 		answers = ["https://cdn/cut.flv"]
+		ended = {**room_info({"hd": "https://cdn/fail.flv"}), "status": G.recorder.ROOM_ENDED}
 		plugin.recording = G.recorder.LiveRecording(
-			room_info=lambda username: room_info({"hd": answers.pop() if answers else "https://cdn/fail.flv"})
+			room_info=lambda username: room_info({"hd": answers.pop()}) if answers else ended
 		)
 		self.start(plugin)
 		plugin.script_toggleRecording(None)

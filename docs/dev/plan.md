@@ -258,3 +258,38 @@ deleted after). No phone live was on at the time; its audio is the same AAC at
 
 Dropped: gift restrictions (`WebcastGiftDynamicRestrictionMessage` is empty in
 all 84 recorded, its field of length 0); the room title.
+
+6. The viewer menu, asked for by the user on 2026-11-30, before 2.0 is
+   published (his polls that day). NVDA+Shift+Control+M (free in NVDA 2026.x:
+   its own M gestures are NVDA+M, NVDA+Control+M, NVDA+Alt+M and the laptop
+   NVDA+Shift+M), bound while the add-on is on, acts on the viewer of the line
+   navigation is on. The items, in his order: Rename..., Restore the original
+   name (only when renamed), Ignore... (Stop ignoring when ignored), Copy the
+   profile link, Open in browser (the last two only with a handle). The texts
+   are mine, English and Bulgarian, for him to review in strings.txt; the
+   Indonesian mine too.
+   - A viewer is TikTok's user id (their handle when there is none), so a
+     rename survives their changing names and two viewers with one name stay
+     apart. `viewers.py` keeps names, the viewers ignored always and those
+     ignored in the current live in `tiktokLiveReader-viewers.json`, and which
+     viewer each line is about in `tiktokLiveReader-lines.json` (written when a
+     session ends, forgotten when the text files are cleared; at most 50000
+     lines). Lines written before 2.0, or by another person's NVDA, are about
+     nobody the add-on knows: "No viewer known for this line".
+   - Renaming changes what is written and said from then on (his answer:
+     "only in the new lines"); the top lists, rewritten every 10 s, name their
+     viewers as they are now, and are kept by viewer instead of by name. An
+     empty name, or the same, changes nothing; the TikTok name restores it.
+   - Ignoring asks "only in this live or always" (his answer instead of a
+     separate item). An ignored viewer's events are not written, said or
+     played, but their comments, gifts, diamonds, follows, shares and visit
+     still count in stats.txt (his poll), and they stay out of the top lists
+     while ignored. "In this live" lasts until the next live: a new user, a
+     new start time from the room info, or connecting after the live ended
+     (likes summed until then and the top lists are written after the end).
+     Those ignored always are listed on the settings page "Ignored viewers"
+     with Remove, kept or removed on OK (his choice of how to bring one back).
+   - The menu is a wx popup on NVDA's main frame between prePopup and
+     postPopup, as NVDA shows its own menu, with the chosen item's action run
+     before postPopup; the question is NVDA's MessageDialog with two buttons of
+     its own (`ReturnCode.CUSTOM_1`, `CUSTOM_2`) and Cancel.

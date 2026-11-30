@@ -472,3 +472,91 @@ msgstr "Споделяния: {count}"
 #. Translators: Stats file line. {count} is the number of gifts.
 msgid "Gifts: {count}"
 msgstr "Гифтове: {count}"
+
+#. Translators: Describes the command opening the menu of the viewer the current line is about.
+msgid "Show the menu of the viewer on the current line"
+msgstr "Показва менюто на зрителя от текущия ред"
+
+#. Translators: Announced when the viewer menu is asked for on a line about no viewer the add-on knows.
+msgid "No viewer known for this line"
+msgstr "Няма известен зрител за този ред"
+
+#. Translators: Item of the viewer menu: gives the viewer a name of the host's choosing.
+msgid "&Rename..."
+msgstr "&Преименуване..."
+
+#. Translators: Item of the viewer menu: the viewer is named again as on TikTok.
+msgid "Restore the &original name"
+msgstr "&Връщане на оригиналното име"
+
+#. Translators: Item of the viewer menu of a viewer whose events are ignored.
+msgid "Stop &ignoring"
+msgstr "Спиране на &игнорирането"
+
+#. Translators: Item of the viewer menu: the viewer's events are no longer written, spoken or played.
+msgid "&Ignore..."
+msgstr "&Игнориране..."
+
+#. Translators: Item of the viewer menu: copies the link to the viewer's TikTok profile.
+msgid "&Copy the profile link"
+msgstr "&Копиране на линка към профила"
+
+#. Translators: Item of the viewer menu: opens the viewer's TikTok profile in the web browser.
+msgid "Open in &browser"
+msgstr "&Отваряне в браузър"
+
+#. Translators: Label of the field for a viewer's new name. {name} is their name as on TikTok.
+msgid "New name for {name}"
+msgstr "Ново име за {name}"
+
+#. Translators: Title of the dialog renaming a viewer.
+msgid "Rename viewer"
+msgstr "Преименуване на зрител"
+
+#. Translators: Announced when a viewer's new name is saved.
+msgid "Name saved"
+msgstr "Името е запазено"
+
+#. Translators: Announced when a viewer is named again as on TikTok.
+msgid "Original name restored"
+msgstr "Оригиналното име е върнато"
+
+#. Translators: Announced when a viewer's events are ignored in every live from now on.
+msgid "Always ignored"
+msgstr "Игнориран винаги"
+
+#. Translators: Announced when a viewer's events are ignored until this live ends.
+msgid "Ignored in this live"
+msgstr "Игнориран в този лайф"
+
+#. Translators: Button ignoring the viewer until the live ends.
+msgid "Only in this &live"
+msgstr "Само в този &лайф"
+
+#. Translators: Button ignoring the viewer in every live.
+msgid "&Always"
+msgstr "&Винаги"
+
+#. Translators: Asked before ignoring a viewer. {name} is the viewer's name.
+msgid "Ignore {name} only in this live or always?"
+msgstr "Да се игнорира ли {name} само в този лайф или винаги?"
+
+#. Translators: Announced when a viewer's events are written, spoken and played again.
+msgid "No longer ignored"
+msgstr "Вече не е игнориран"
+
+#. Translators: Announced when the link to a viewer's TikTok profile is copied.
+msgid "Profile link copied"
+msgstr "Линкът към профила е копиран"
+
+#. Translators: Name of the settings page listing the viewers ignored in every live.
+msgid "Ignored viewers"
+msgstr "Игнорирани зрители"
+
+#. Translators: Label of the list of viewers ignored in every live.
+msgid "Viewers &always ignored"
+msgstr "Зрители, игнорирани &винаги"
+
+#. Translators: Button that stops ignoring the viewer chosen in the list.
+msgid "&Remove"
+msgstr "&Премахване"

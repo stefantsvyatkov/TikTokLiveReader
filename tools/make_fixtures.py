@@ -40,6 +40,27 @@ def smoke():
 	]
 
 
+def viewers():
+	"""Two minutes and a half of Alice, Bob and Carol commenting in turn, for the
+	viewer menu (sandbox scenario viewers)."""
+	alice, bob, carol = f.user("Alice"), f.user("Bob"), f.user("Carol")
+	items = [
+		f.viewers(12),
+		0.5,
+		f.comment(alice, "hello"),
+		0.3,
+		f.comment(bob, "hi there"),
+		0.3,
+		f.comment(carol, "hey"),
+		0.3,
+		f.gift(bob, "Rose", 1, 1),
+	]
+	for number in range(1, 51):
+		for who, name in ((alice, "alice"), (bob, "bob"), (carol, "carol")):
+			items += [1.0, f.comment(who, f"{name} {number}")]
+	return items
+
+
 def stream():
 	"""stream.flv: ten minutes of a test picture and tone, which the sandbox's
 	recording scenario serves in real time as the live's stream (FFmpeg from
@@ -84,7 +105,7 @@ def stream():
 
 def main():
 	FIXTURES.mkdir(parents=True, exist_ok=True)
-	for name, build in {"smoke": smoke}.items():
+	for name, build in {"smoke": smoke, "viewers": viewers}.items():
 		path = FIXTURES / f"{name}.jsonl"
 		f.write_recording(path, *build())
 		print(path)

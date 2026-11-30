@@ -10,7 +10,7 @@ import unicodedata
 
 from logHandler import log
 
-from . import announcer, events, likes, store
+from . import announcer, events, likes, store, viewers
 from .i18n import _
 from .settings import Settings
 
@@ -50,8 +50,11 @@ class BoundedSet:
 _settings = Settings()
 connection_time = 0
 
+# Diamonds and likes by viewer key (their name when they have none), and each
+# one's person and name as received, named when the top lists are written.
 top_gifters = {}
 top_likers = {}
+_top_people = {}
 total_likes = 0
 total_followers = 0
 total_diamonds = 0
@@ -71,6 +74,7 @@ _comments_logged_before = BoundedSet(MAX_TRACKED_ITEMS)
 _events_logged_before = BoundedSet(MAX_TRACKED_ITEMS)
 _known_followers = BoundedSet(MAX_TRACKED_ITEMS)
 _known_users = {}
+_known_handles = {}
 _requests_log = {}
 _seen_messages = BoundedSet(MAX_MESSAGE_IDS)
 # User ids in the last guest applicant queue seen; None before the first.
@@ -101,12 +105,16 @@ def _prune_timestamps(mapping, max_age):
 		del mapping[key]
 
 
-def _remember_user(uid, name):
+def _remember_user(uid, name, handle=None):
 	if not uid or not name:
 		return
 	_known_users[str(uid)] = name
+	if isinstance(handle, str) and handle:
+		_known_handles[str(uid)] = handle
 	while len(_known_users) > MAX_TRACKED_ITEMS:
 		del _known_users[next(iter(_known_users))]
+	while len(_known_handles) > MAX_TRACKED_ITEMS:
+		del _known_handles[next(iter(_known_handles))]
 
 
 def _sanitize_name(name):
@@ -138,6 +146,11 @@ def _display_name(person):
 
 
 def _clean_name(name, person=None):
+	"""The name the host gave the person, else ``name`` as ``_original_name`` makes it."""
+	return viewers.custom_name(person) or _original_name(name, person)
+
+
+def _original_name(name, person=None):
 	"""``name`` as the user names setting wants it. A name cleaning would leave
 	without a letter or digit (emoji, Arabic script) becomes the person's handle,
 	or stays as it is (F10)."""
@@ -156,6 +169,17 @@ LINE_BREAKS = re.compile(r"[\r\n\u2028\u2029]+")
 def _one_line(text):
 	"""Each entry is one line of its file (F9)."""
 	return LINE_BREAKS.sub(" ", str(text)).strip()
+
+
+def _note(line, person):
+	"""The viewer menu finds ``person`` from ``line``."""
+	if person is not None:
+		viewers.note(line, person, _original_name(_display_name(person), person))
+
+
+def _write(name, line, person):
+	store.append(name, line)
+	_note(line, person)
 
 
 def _nickname(person, default):
@@ -198,6 +222,7 @@ def reset_accumulators():
 	global total_viewers, total_comments, total_shares, total_gifts, live_started, connected_at
 	top_gifters = {}
 	top_likers = {}
+	_top_people.clear()
 	total_likes = 0
 	total_followers = 0
 	total_diamonds = 0
@@ -266,26 +291,47 @@ def flush_stats_file():
 	update_stats_file(force=True)
 
 
+def _top_key(person, name):
+	return viewers.key_of(person) or f"name:{name}"
+
+
+def _ranked(counts):
+	"""(name, count, person) by count, most first, without the viewers ignored."""
+	ranked = []
+	for key, count in sorted(counts.items(), key=lambda item: item[1], reverse=True):
+		person, raw_name = _top_people.get(key, (None, key))
+		if not viewers.ignored(person):
+			ranked.append((_clean_name(raw_name, person), count, person))
+	return ranked
+
+
+def top_list(counts):
+	"""A top list as its file names it: (name, count), most first."""
+	return [(name, count) for name, count, _person in _ranked(counts)]
+
+
 def write_top_files():
 	try:
-		if top_gifters:
-			sorted_gifters = sorted(top_gifters.items(), key=lambda x: x[1], reverse=True)
-			store.write(
-				store.TOP_GIFTERS,
-				"".join(f"{user}: {diamonds} diamonds\n" for user, diamonds in sorted_gifters),
-			)
-		if top_likers:
-			sorted_likers = sorted(top_likers.items(), key=lambda x: x[1], reverse=True)
-			store.write(store.TOP_LIKES, "".join(f"{user}: {count}\n" for user, count in sorted_likers))
+		for name, counts, line in (
+			(store.TOP_GIFTERS, top_gifters, "{user}: {count} diamonds"),
+			(store.TOP_LIKES, top_likers, "{user}: {count}"),
+		):
+			if not counts:
+				continue
+			ranked = _ranked(counts)
+			lines = [line.format(user=user, count=count) for user, count, _person in ranked]
+			store.write(name, "".join(text + "\n" for text in lines))
+			for text, (_user, _count, person) in zip(lines, ranked):
+				_note(text, person)
 	except OSError:
 		log.debugWarning("TikTok Live Reader: writing the top lists", exc_info=True)
 
 
-def _log_to_events(log_text):
+def _log_to_events(log_text, person=None):
 	if log_text.rsplit("  ", 1)[0] in _events_logged_before:
 		return
 	try:
-		store.append(store.EVENTS, log_text)
+		_write(store.EVENTS, log_text, person)
 	except OSError:
 		log.debugWarning("TikTok Live Reader: writing the events file", exc_info=True)
 
@@ -301,19 +347,23 @@ def _track_user(person):
 		uid = person.user_id
 		nick_name = person.nick_name
 		if uid and nick_name:
-			_remember_user(uid, _clean_name(nick_name, person))
+			_remember_user(uid, _clean_name(nick_name, person), person.unique_id)
 
 
-def _report_likes(user, count):
+def _report_likes(key, count):
+	person, raw_name = _top_people.get(key, (None, key))
+	if viewers.ignored(person):
+		return
+	user = _clean_name(raw_name, person)
 	# Translators: Singular and plural forms for likes in the logs.
 	likes_word = _("like") if count == 1 else _("likes")
 	log_line = f"{user}: {count} {likes_word}  {_now()}"
 	try:
-		store.append(store.LIKES, log_line)
+		_write(store.LIKES, log_line, person)
 	except OSError:
 		log.debugWarning("TikTok Live Reader: writing the likes file", exc_info=True)
 	if _settings.events.get("likes", False):
-		_log_to_events(log_line)
+		_log_to_events(log_line, person)
 	_announce("likes", f"{user}: {count} {likes_word}")
 
 
@@ -334,9 +384,11 @@ def _on_comment(event):
 	log_line = f"{user_comment}  {_now()}"
 	global total_comments
 	total_comments += 1
-	store.append(store.COMMENTS, log_line)
+	if viewers.ignored(event.user):
+		return
+	_write(store.COMMENTS, log_line, event.user)
 	if _settings.events.get("comments", True):
-		_log_to_events(log_line)
+		_log_to_events(log_line, event.user)
 	_announce("comments", user_comment)
 
 
@@ -350,12 +402,15 @@ def _on_follow(event):
 	_known_followers.add(unique_id)
 
 	total_followers += 1
+	if viewers.ignored(event.user):
+		update_stats_file()
+		return
 	name = _clean_name(event.user.nickname, event.user)
-	store.append(store.FOLLOWERS, f"{name}  {_now()}")
+	_write(store.FOLLOWERS, f"{name}  {_now()}", event.user)
 	# Translators: Announced when a new user follows the streamer. {name} is the user's name.
 	speak_msg = _("New follower: {name}").format(name=name)
 	if _settings.events.get("followers", False):
-		_log_to_events(f"{speak_msg}  {_now()}")
+		_log_to_events(f"{speak_msg}  {_now()}", event.user)
 	_announce("followers", speak_msg)
 	update_stats_file()
 
@@ -369,19 +424,25 @@ def _on_gift(event):
 	count = event.repeat_count or 1
 	name = event.name
 	diamonds = count * event.diamond_count
-	display_name = _clean_name(_nickname(event.user, "someone"), event.user)
+	raw_name = _nickname(event.user, "someone")
+	display_name = _clean_name(raw_name, event.user)
 
 	if diamonds > 0:
 		total_diamonds += diamonds
-		top_gifters[display_name] = top_gifters.get(display_name, 0) + diamonds
+		key = _top_key(event.user, display_name)
+		_top_people[key] = (event.user, raw_name)
+		top_gifters[key] = top_gifters.get(key, 0) + diamonds
 
 	global total_gifts
 	total_gifts += count
+	if viewers.ignored(event.user):
+		update_stats_file()
+		return
 	speak_msg = f"Gift: {display_name}: {count} {name}"
 	log_msg = f"{speak_msg}  {_now()}"
-	store.append(store.GIFTS, f"{display_name}: {count} {name}  {_now()}")
+	_write(store.GIFTS, f"{display_name}: {count} {name}  {_now()}", event.user)
 	if _settings.events.get("gifts", False):
-		_log_to_events(log_msg)
+		_log_to_events(log_msg, event.user)
 	_announce("gifts", speak_msg)
 	update_stats_file()
 
@@ -403,8 +464,10 @@ def _on_like(event):
 	if not user_name:
 		return
 
-	top_likers[user_name] = top_likers.get(user_name, 0) + event.count
-	like_manager.add(user_name, top_likers[user_name])
+	key = _top_key(user, user_name)
+	_top_people[key] = (user, raw_name)
+	top_likers[key] = top_likers.get(key, 0) + event.count
+	like_manager.add(key, top_likers[key])
 
 
 def _on_share(event):
@@ -419,10 +482,12 @@ def _on_share(event):
 		msg = _("{name} shared the live").format(name=display_name)
 	global total_shares
 	total_shares += 1
-	store.append(store.SHARES, f"{msg}  {_now()}")
 	update_stats_file()
+	if viewers.ignored(event.user):
+		return
+	_write(store.SHARES, f"{msg}  {_now()}", event.user)
 	if _settings.events.get("shares", False):
-		_log_to_events(f"{msg}  {_now()}")
+		_log_to_events(f"{msg}  {_now()}", event.user)
 	_announce("shares", msg)
 
 
@@ -436,11 +501,14 @@ def _on_join(event):
 	visitors.add(display_name)
 
 	total_viewers = len(visitors)
-	store.append(store.VISITORS, f"{display_name}  {_now()}")
+	if viewers.ignored(event.user):
+		update_stats_file()
+		return
+	_write(store.VISITORS, f"{display_name}  {_now()}", event.user)
 	if _settings.events.get("visitors", False):
 		# Translators: Announced when a user joins the live stream. {name} is the user's name.
 		msg = _("{name} joined").format(name=display_name)
-		_log_to_events(f"{msg}  {_now()}")
+		_log_to_events(f"{msg}  {_now()}", event.user)
 	msg = _("{name} joined").format(name=display_name)
 	_announce("visitors", msg)
 	update_stats_file()
@@ -454,18 +522,27 @@ def _on_viewer_count(event):
 
 
 def _name_of(person):
-	"""A name for the person: theirs, cleaned, or the one remembered for their id."""
+	"""A name for the person: the host's, theirs cleaned, or the one remembered for their id."""
 	if not person or not person.present:
 		return None
 	uid = person.user_id
 	if person.nick_name:
 		sanitized = _clean_name(person.nick_name, person)
 		if sanitized:
-			_remember_user(uid, sanitized)
+			_remember_user(uid, sanitized, person.unique_id)
 			return sanitized
-	if uid and str(uid) in _known_users:
-		return _known_users[str(uid)]
-	return None
+	return _known_name(uid)
+
+
+def _known_name(uid):
+	if not uid:
+		return None
+	return viewers.custom_name(str(uid)) or _known_users.get(str(uid))
+
+
+def _known_person(uid, name):
+	"""A person known by id only, as the add-on has seen them."""
+	return events.Person(True, uid, name, name, _known_handles.get(str(uid)))
 
 
 REQUEST_KINDS = (
@@ -496,11 +573,11 @@ def _announce_named_applicants():
 	now = time.time()
 	for user_id, applied_at in list(_unnamed_applicants.items()):
 		late = now - applied_at > NAME_WAIT
-		name = None if late else _known_users.get(str(user_id))
+		name = None if late else _known_name(user_id)
 		if late or name:
 			del _unnamed_applicants[user_id]
 			if name:
-				_report_request(name)
+				_report_request(name, _known_person(user_id, _known_users.get(str(user_id), name)))
 
 
 def _on_link(event):
@@ -514,24 +591,30 @@ def _on_link(event):
 			for person in _newcomers(event.applied):
 				name = _name_of(person)
 				if name:
-					_report_request(name)
+					_report_request(name, _requester(person))
 				elif person.user_id:
 					_unnamed_applicants[person.user_id] = time.time()
 			return
 
-		user_name = None
+		user_name = who = None
 		is_request = False
+
+		def take(person):
+			nonlocal user_name, who
+			name = _name_of(person)
+			if name:
+				user_name, who = name, _requester(person)
 
 		if event.has_apply:
 			is_request = True
-			user_name = _name_of(event.applicant) or user_name
+			take(event.applicant)
 
 		if not user_name and event.has_invite:
 			is_request = True
-			user_name = _name_of(event.invitee) or user_name
+			take(event.invitee)
 
 		if not user_name and event.user is not None:
-			user_name = _name_of(event.user) or user_name
+			take(event.user)
 
 		if not user_name and event.inviter_nickname:
 			sanitized = _sanitize_name(event.inviter_nickname)
@@ -541,9 +624,8 @@ def _on_link(event):
 
 		if not user_name:
 			for person in event.display_people:
-				name = _name_of(person)
-				if name:
-					user_name = name
+				take(person)
+				if user_name:
 					break
 
 		if "Apply" in event.message_type or "APPLY" in event.message_type:
@@ -556,12 +638,21 @@ def _on_link(event):
 			is_request = True
 
 		if is_request and user_name:
-			_report_request(user_name)
+			_report_request(user_name, who)
 	except Exception:
 		log.exception("TikTok Live Reader: guest request")
 
 
-def _report_request(user_name):
+def _requester(person):
+	"""The person as the add-on knows them: a link layer list names people by id only."""
+	if person.nick_name or not person.user_id:
+		return person
+	return _known_person(person.user_id, _known_users.get(str(person.user_id)))
+
+
+def _report_request(user_name, person=None):
+	if viewers.ignored(person):
+		return
 	now = time.time()
 	if now - _requests_log.get(user_name, 0) < 10.0:
 		return
@@ -570,26 +661,27 @@ def _report_request(user_name):
 
 	# Translators: Announced when someone requests to join the live stream. {name} is the user's name.
 	speak_msg = _("Guest request: {name}").format(name=user_name)
-	store.append(store.REQUESTS, f"{user_name}  {_now()}")
+	_write(store.REQUESTS, f"{user_name}  {_now()}", person)
 	if _settings.events.get("requests", True):
-		_log_to_events(f"{speak_msg}  {_now()}")
+		_log_to_events(f"{speak_msg}  {_now()}", person)
 	_announce("requests", speak_msg)
 
 
 def _on_fan_club(event):
-	if event.user is None:
+	if event.user is None or viewers.ignored(event.user):
 		return
 	name = _clean_name(_display_name(event.user), event.user)
 	# Translators: Written to the events file and announced when someone joins the host's fan club. {name} is their name, {number} their place in the fan club.
 	msg = _("{name} became fan number {number}").format(name=name, number=event.number)
 	if _settings.events.get("fan_club", True):
-		_log_to_events(f"{msg}  {_now()}")
+		_log_to_events(f"{msg}  {_now()}", event.user)
 	_announce("fan_club", msg)
 
 
 def _on_live_start(event):
 	global live_started
 	live_started = event.started
+	viewers.live_started(event.started)
 	update_stats_file()
 
 

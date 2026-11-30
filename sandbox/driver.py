@@ -644,6 +644,263 @@ def scenario_recording_installed(run):
 	run.end_stream()
 
 
+def clipboard_text():
+	result = subprocess.run(
+		["powershell", "-NoProfile", "-Command", "Get-Clipboard"],
+		capture_output=True,
+		text=True,
+		encoding="utf-8",
+		creationflags=0x08000000,
+	)
+	return result.stdout.strip()
+
+
+def browsers():
+	result = subprocess.run(
+		["tasklist", "/FI", "IMAGENAME eq msedge.exe", "/FO", "CSV", "/NH"], capture_output=True, text=True
+	)
+	return result.stdout.count("msedge.exe")
+
+
+def now():
+	return time.strftime("%H:%M:%S")
+
+
+def text_lines(run, name):
+	try:
+		return (run.texts / name).read_text(encoding="utf-8").splitlines()
+	except OSError:
+		return []
+
+
+def stamp(line):
+	return line.rsplit("  ", 1)[-1]
+
+
+def viewer_menu(run, line_combo, line_pattern, who):
+	"""Go to a line and open its viewer menu, on Rename."""
+	run.press_and_hear(line_combo, line_pattern, f"{who}'s line")
+	return run.press_and_hear("nvda+shift+control+m", r"Rename\.\.\.", f"{who}'s menu opens on Rename")
+
+
+def config_file(run, name):
+	try:
+		return json.loads((run.texts.parent / "config" / name).read_text(encoding="utf-8"))
+	except (OSError, ValueError):
+		return {}
+
+
+def scenario_viewers(run):
+	"""The viewer menu (NVDA+Shift+Control+M) in real NVDA on a replayed live:
+	its items, renaming, ignoring in this live and always, the profile link copied
+	and opened, a line about nobody, and the settings page of those ignored always."""
+	if not run.wait_for_nvda():
+		return
+	run.press_and_hear("nvda+control+shift+t", r"^TikTok Live Reader On$", "switching on")
+	run.hear(r"^Connected to user: host$", "connected")
+	time.sleep(3)
+
+	viewer_menu(run, "control+shift+home", r"^Alice: hello  ", "Alice")
+	run.press_and_hear("down", r"^Ignore\.\.\.", "then Ignore")
+	run.press_and_hear("down", r"^Copy the profile link", "then Copy the profile link")
+	run.press_and_hear("down", r"^Open in browser", "then Open in browser")
+	run.press_and_hear("down", r"^Rename\.\.\.", "and round to Rename")
+	run.press_and_hear("enter", r"Rename viewer", "the rename dialog")
+	run.hear(r"New name for Alice \(@alice\)", "the field names Alice", timeout=3)
+	time.sleep(0.5)
+	press("control+a")
+	type_text("Sister")
+	renamed_at = now()
+	run.press_and_hear("enter", r"^Name saved$", "the new name is saved")
+	time.sleep(2)
+	run.check("said after saving", True, repr(run.since_mark()))
+
+	viewer_menu(run, "control+shift+home", r"^Alice: hello  ", "Alice again")
+	run.press_and_hear("down", r"^Restore the original name", "Restore the original name after renaming")
+	press("escape")
+	time.sleep(1)
+
+	viewer_menu(run, "control+shift+down", r"^Bob: hi there  ", "Bob")
+	run.press_and_hear("down", r"^Ignore\.\.\.", "Bob's Ignore")
+	run.press_and_hear("enter", r"Ignore Bob only in this live or always\?", "the question for Bob")
+	run.hear(r"Only in this live\s+button", "on Only in this live", timeout=3)
+	ignored_at = now()
+	run.press_and_hear("enter", r"^Ignored in this live$", "Bob ignored in this live")
+	time.sleep(2)
+	run.check("said after ignoring", True, repr(run.since_mark()))
+
+	viewer_menu(run, "control+shift+down", r"^Carol: hey  ", "Carol")
+	run.press_and_hear("down", r"^Ignore\.\.\.", "Carol's Ignore")
+	run.press_and_hear("enter", r"Ignore Carol only in this live or always\?", "the question for Carol")
+	run.press_and_hear("tab", r"^Always\s+button", "the Always button")
+	always_at = now()
+	run.press_and_hear("enter", r"^Always ignored$", "Carol ignored always")
+
+	viewer_menu(run, "control+shift+up", r"^Bob: hi there  ", "Bob again")
+	run.press_and_hear("down", r"^Stop ignoring", "Stop ignoring for Bob")
+	press("escape")
+	time.sleep(1)
+
+	viewer_menu(run, "control+shift+home", r"^Alice: hello  ", "Alice for the link")
+	press("down")
+	time.sleep(0.3)
+	run.press_and_hear("down", r"^Copy the profile link", "Copy the profile link")
+	run.press_and_hear("enter", r"^Profile link copied$", "the link is copied")
+	copied = clipboard_text()
+	run.check("the clipboard holds the link", copied == "https://www.tiktok.com/@alice", repr(copied))
+
+	before = browsers()
+	viewer_menu(run, "control+shift+home", r"^Alice: hello  ", "Alice for the browser")
+	for _item in range(3):
+		press("down")
+		time.sleep(0.3)
+	press("enter")
+	started = time.monotonic()
+	while browsers() <= before and time.monotonic() - started < 20:
+		time.sleep(0.5)
+	run.check("the browser opens", browsers() > before, f"{time.monotonic() - started:.1f} s")
+	time.sleep(3)
+	subprocess.run(["taskkill", "/IM", "msedge.exe", "/F"], capture_output=True)
+	time.sleep(2)
+
+	for _file in range(7):
+		press("control+shift+right")
+		time.sleep(0.3)
+	run.press_and_hear("control+shift+home", r"^Viewers: ", "a line of the stats")
+	run.press_and_hear("nvda+shift+control+m", r"^No viewer known for this line$", "a line about nobody")
+	for _file in range(7):
+		press("control+shift+left")
+		time.sleep(0.3)
+
+	started = time.monotonic()
+	while time.monotonic() - started < 200:
+		if any(line.startswith("Sister: alice 50  ") for line in text_lines(run, "comments.txt")):
+			break
+		time.sleep(1)
+	run.check("the live's last comment written", time.monotonic() - started < 200)
+	time.sleep(1)
+	comments = text_lines(run, "comments.txt")
+	late = [line for line in comments if stamp(line) > renamed_at]
+	run.check(
+		"Alice's later comments carry her new name",
+		any(line.startswith("Sister: alice") for line in late)
+		and not any(line.startswith("Alice:") for line in late),
+		repr(late[:6]),
+	)
+	bob_late = [line for line in comments if line.startswith("Bob:") and stamp(line) > ignored_at]
+	carol_late = [line for line in comments if line.startswith("Carol:") and stamp(line) > always_at]
+	run.check("nothing of Bob after he was ignored", not bob_late, repr(bob_late[:5]))
+	run.check("nothing of Carol after she was ignored", not carol_late, repr(carol_late[:5]))
+	run.press_and_hear("nvda+control+shift+t", r"^TikTok Live Reader Off$", "switching off")
+
+	if open_dialog(run, "the settings"):
+		for _page in range(5):
+			press("control+tab")
+			time.sleep(0.3)
+		run.press_and_hear(
+			"control+tab", r"^Viewers always ignored\s+list", "the page of the viewers ignored"
+		)
+		run.hear(r"Carol \(@carol\)", "Carol in the list", timeout=3)
+		run.press_and_hear("tab", r"^Remove\s+button", "the Remove button")
+		run.press_and_hear("space", r"Viewers always ignored\s+list", "the focus back on the list")
+		press("enter")
+		time.sleep(1.5)
+	data = config_file(run, "tiktokLiveReader-viewers.json")
+	run.check("nobody ignored always any more", data.get("ignored") == {}, repr(data))
+	names = [entry.get("custom") for entry in (data.get("names") or {}).values()]
+	run.check("the new name is kept", names == ["Sister"], repr(data))
+	run.end_stream()
+
+
+def scenario_viewers_live(run):
+	"""The viewer menu on a real live (fixtures/live-user.txt names whose): the
+	user name set in the settings, the last comment's viewer renamed, the one
+	before it ignored in this live, the link copied, NVDA answering meanwhile."""
+	if not run.wait_for_nvda():
+		return
+	user = (Path(__file__).resolve().parents[1] / "fixtures" / "live-user.txt").read_text().strip()
+	if open_dialog(run, "the settings"):
+		time.sleep(0.5)
+		press("control+a")
+		type_text(user)
+		press("enter")
+		wait_for_file(run, "the live's user saved", lambda text: f"username = {user}" in text)
+	run.press_and_hear("nvda+control+shift+t", r"^TikTok Live Reader On$", "switching on")
+	run.hear(f"^Connected to user: {re.escape(user)}$", "connected", timeout=60)
+	time.sleep(45)
+
+	said = run.press_and_hear("control+shift+end", r"\((\d+) of \1\)$", "the last comment")
+	run.press_and_hear("nvda+shift+control+m", r"Rename\.\.\.", "the menu opens")
+	run.press_and_hear("enter", r"Rename viewer", "the rename dialog")
+	time.sleep(0.5)
+	press("control+a")
+	type_text("Renamed Viewer")
+	renamed_at = now()
+	run.press_and_hear("enter", r"^Name saved$", "the name saved")
+	time.sleep(1)
+	other = run.press_and_hear("control+shift+up", r"\(\d+ of \d+\)$", "the comment before")
+	run.press_and_hear("nvda+shift+control+m", r"Rename\.\.\.", "its menu")
+	ignored = None
+	for _item in range(3):
+		item = run.press_and_hear("down", r".", "next item")
+		if item and item.startswith("Ignore"):
+			ignored = now()
+			run.press_and_hear("enter", r"only in this live or always\?", "the question")
+			run.press_and_hear("enter", r"^Ignored in this live$", "ignored in this live")
+			break
+		if item and item.startswith("Stop ignoring"):
+			press("escape")
+			break
+	time.sleep(1)
+	run.press_and_hear("control+shift+end", r"\(\d+ of \d+\)$", "the last comment again")
+	run.press_and_hear("nvda+shift+control+m", r"Rename\.\.\.", "the menu again")
+	for _item in range(3):
+		item = run.press_and_hear("down", r".", "next item")
+		if item and item.startswith("Copy the profile link"):
+			run.press_and_hear("enter", r"^Profile link copied$", "the link copied")
+			break
+	copied = clipboard_text()
+	run.check("a profile link", bool(re.match(r"^https://www\.tiktok\.com/@[\w.]+$", copied)), repr(copied))
+
+	delays = []
+	started = time.monotonic()
+	while time.monotonic() - started < 90:
+		time.sleep(5)
+		delays.append(answer_delay(run, "nvda+t", r"Program Manager"))
+	answered = [delay for delay in delays if delay is not None]
+	run.check(
+		"NVDA answers during the live",
+		bool(delays) and len(answered) == len(delays) and max(answered) < 1,
+		f"{len(answered)} of {len(delays)}, slowest {max(answered, default=0):.2f} s",
+	)
+	run.press_and_hear("nvda+control+shift+t", r"^TikTok Live Reader Off$", "switching off")
+	time.sleep(2)
+
+	data = config_file(run, "tiktokLiveReader-viewers.json")
+	lines = config_file(run, "tiktokLiveReader-lines.json").get("lines", {})
+	renamed_keys = list(data.get("names") or {})
+	ignored_keys = list((data.get("live") or {}).get("ignored") or {})
+	run.check("one viewer renamed", len(renamed_keys) == 1, repr(data))
+	wrong, written_after = [], []
+	for name in ("comments.txt", "events.txt", "likes.txt", "gifts.txt", "visitors.txt", "followers.txt"):
+		for line in text_lines(run, name):
+			key = lines.get(line.strip())
+			if key in renamed_keys and stamp(line) > renamed_at and "Renamed Viewer" not in line:
+				wrong.append(line)
+			if ignored and key in ignored_keys and stamp(line) > ignored:
+				written_after.append(line)
+	run.check("the renamed viewer's later lines carry the name", not wrong, repr(wrong[:5]))
+	run.check("nothing of the ignored viewer later", not written_after, repr(written_after[:5]))
+	known = sum(1 for line in text_lines(run, "comments.txt") if line.strip() in lines)
+	run.check(
+		"every comment knows its viewer",
+		known == len(text_lines(run, "comments.txt")),
+		f"{known} of {len(text_lines(run, 'comments.txt'))}",
+	)
+	run.check("what was said", True, f"{said!r}; {other!r}")
+	run.end_stream()
+
+
 SCENARIOS = {
 	"smoke": scenario_smoke,
 	"smoke-bg": lambda run: scenario_smoke(run, "bg"),
@@ -653,6 +910,8 @@ SCENARIOS = {
 	"stress": scenario_stress,
 	"recording": scenario_recording,
 	"recording-installed": scenario_recording_installed,
+	"viewers": scenario_viewers,
+	"viewers-live": scenario_viewers_live,
 }
 
 

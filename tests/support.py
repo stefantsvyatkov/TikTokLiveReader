@@ -27,6 +27,7 @@ NVDA_CONFIG.mkdir()
 
 spoken = []
 dialogs = []
+clipboard = []
 # (level, message) of everything the add-on logged.
 logged = []
 
@@ -88,6 +89,9 @@ class _DefaultButton:
 	class NO:
 		value = Button(id="no", label="&No")
 
+	class CANCEL:
+		value = Button(id="cancel", label="Cancel", fallbackAction=True)
+
 
 class _MessageDialog:
 	def __init__(self, parent, message, title=None, dialogType=None, *, buttons=()):
@@ -124,9 +128,12 @@ def _install_nvda_stand_ins():
 	_module("globalPluginHandler", GlobalPlugin=_GlobalPlugin)
 	_module("scriptHandler", script=_script)
 	_module("ui", message=spoken.append)
+	_module("api", copyToClip=lambda text, notify=False: clipboard.append(text) or True)
 	message = _module(
 		"gui.message",
+		Button=Button,
 		DefaultButton=_DefaultButton,
+		ReturnCode=types.SimpleNamespace(CUSTOM_1="custom1", CUSTOM_2="custom2"),
 		DialogType=types.SimpleNamespace(WARNING="warning", STANDARD="standard"),
 		MessageDialog=_MessageDialog,
 	)

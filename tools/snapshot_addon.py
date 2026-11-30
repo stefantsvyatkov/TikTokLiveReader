@@ -36,6 +36,14 @@ def _addon_value(name):
 	raise LookupError(name)
 
 
+def _top(name):
+	"""A top list by name: by viewer key since 2.0's viewer menu, by name before."""
+	try:
+		return _addon_value("top_list")(_addon_value(name))
+	except LookupError:
+		return list(_addon_value(name).items())
+
+
 def snapshot(feed, recording, extra):
 	settings = {
 		"events": EVERYTHING,
@@ -61,8 +69,8 @@ def snapshot(feed, recording, extra):
 		"sounds": [list(sound) for sound in result.sounds],
 		"callbacks": result.callbacks,
 		"stats": result.stats,
-		"top gifters": sorted(_addon_value("top_gifters").items()),
-		"top likes": sorted(_addon_value("top_likers").items()),
+		"top gifters": sorted(_top("top_gifters")),
+		"top likes": sorted(_top("top_likers")),
 	}
 
 

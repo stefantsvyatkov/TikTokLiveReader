@@ -41,7 +41,7 @@ def _add_event_checkboxes(parent, sizer, values):
 
 
 class SettingsDialog(wx.Dialog):
-	def __init__(self, parent, current):
+	def __init__(self, parent, current, ignored=()):
 		super().__init__(parent, title=_("TikTok Live Reader Settings"))
 		self._learning_thread = None
 		self._stop_learning = threading.Event()
@@ -51,6 +51,7 @@ class SettingsDialog(wx.Dialog):
 		auto_speak = wx.Panel(notebook)
 		sounds = wx.Panel(notebook)
 		recording = wx.Panel(notebook)
+		ignored_page = wx.Panel(notebook)
 
 		self._build_general(general, current)
 		sizer = wx.BoxSizer(wx.VERTICAL)
@@ -59,6 +60,7 @@ class SettingsDialog(wx.Dialog):
 		self._build_sounds(sounds, current)
 		self._build_auto_speak(auto_speak, current)
 		self._build_recording(recording, current)
+		self._build_ignored(ignored_page, ignored)
 
 		notebook.AddPage(general, _("General"))
 		notebook.AddPage(events, _("Events"))
@@ -66,6 +68,8 @@ class SettingsDialog(wx.Dialog):
 		notebook.AddPage(sounds, _("Sounds"))
 		# Translators: Name of the settings page about recording lives.
 		notebook.AddPage(recording, _("Live recordings"))
+		# Translators: Name of the settings page listing the viewers ignored in every live.
+		notebook.AddPage(ignored_page, _("Ignored viewers"))
 
 		top = wx.BoxSizer(wx.VERTICAL)
 		top.Add(notebook, 1, wx.EXPAND | wx.ALL, 5)
@@ -216,6 +220,41 @@ class SettingsDialog(wx.Dialog):
 		sizer.Add(folder_label, flag=wx.LEFT | wx.RIGHT | wx.TOP, border=5)
 		sizer.Add(folder_row, flag=wx.EXPAND | wx.ALL, border=5)
 		panel.SetSizer(sizer)
+
+	def _build_ignored(self, panel, ignored):
+		self._ignored = list(ignored)
+		sizer = wx.BoxSizer(wx.VERTICAL)
+		# Translators: Label of the list of viewers ignored in every live.
+		label = wx.StaticText(panel, label=_("Viewers &always ignored"))
+		self.ignored_list = wx.ListBox(
+			panel, choices=[viewer.label() for viewer in self._ignored], size=(400, 200)
+		)
+		if self._ignored:
+			self.ignored_list.SetSelection(0)
+		# Translators: Button that stops ignoring the viewer chosen in the list.
+		self.remove_ignored = wx.Button(panel, label=_("&Remove"))
+		self.remove_ignored.Enable(bool(self._ignored))
+		self.remove_ignored.Bind(wx.EVT_BUTTON, self._on_remove_ignored)
+		sizer.Add(label, flag=wx.LEFT | wx.RIGHT | wx.TOP, border=5)
+		sizer.Add(self.ignored_list, 1, flag=wx.EXPAND | wx.ALL, border=5)
+		sizer.Add(self.remove_ignored, flag=wx.ALL, border=5)
+		panel.SetSizer(sizer)
+
+	def _on_remove_ignored(self, evt):
+		index = self.ignored_list.GetSelection()
+		if index == wx.NOT_FOUND:
+			return
+		del self._ignored[index]
+		self.ignored_list.Delete(index)
+		if self._ignored:
+			self.ignored_list.SetSelection(min(index, len(self._ignored) - 1))
+		# The focus goes back to the list before the button can turn off under it.
+		self.ignored_list.SetFocus()
+		self.remove_ignored.Enable(bool(self._ignored))
+
+	def kept_ignored(self):
+		"""The keys of the viewers still to be ignored always."""
+		return [viewer.key for viewer in self._ignored]
 
 	def _choose_folder(self, field, default, title):
 		folder = field.GetValue()

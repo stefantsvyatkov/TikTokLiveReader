@@ -11,7 +11,7 @@ import time
 
 from logHandler import log
 
-from . import announcer, pipeline, settings, store, tiktok_adapter
+from . import announcer, pipeline, settings, store, tiktok_adapter, viewers
 
 RETRY_PAUSE = 3
 _current = None
@@ -116,6 +116,8 @@ def _runner(run, username, on_connect_cb, on_retry_cb, on_fail_cb, max_attempts=
 		if live_ended or (
 			connected_once and (ended_cleanly or offline) and not _live(username, classes, offline)
 		):
+			if run.active:
+				viewers.live_ended()
 			report(on_live_end_cb)
 			break
 
@@ -160,8 +162,10 @@ def connect(username=None, on_connect=None, on_retry=None, on_fail=None, retry_c
 		return
 
 	store.ensure_files_exist()
+	viewers.connecting(final_user)
 	if loaded.clear_on_start:
 		store.clear_all()
+		viewers.forget_lines()
 		pipeline.reset_accumulators()
 		pipeline.update_stats_file(force=True)
 
@@ -194,5 +198,6 @@ def disconnect():
 		pipeline.write_top_files()
 		# Written again for the final duration, also when nothing else changed.
 		pipeline.update_stats_file(force=True)
+		viewers.save_lines()
 	pipeline.like_manager.stop()
 	announcer.sound_manager.stop()

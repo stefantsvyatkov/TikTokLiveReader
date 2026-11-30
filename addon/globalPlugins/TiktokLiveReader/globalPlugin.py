@@ -1,7 +1,20 @@
+import os
 import threading
 
-from . import announcer, dialogs, ffmpeg_setup, pipeline, positions, recorder, session, settings, store
+from . import (
+	announcer,
+	dialogs,
+	ffmpeg_setup,
+	pipeline,
+	positions,
+	recorder,
+	session,
+	settings,
+	store,
+	viewers,
+)
 from .i18n import _
+import api
 from globalPluginHandler import GlobalPlugin as NVDA_GlobalPlugin
 from scriptHandler import script
 import gui
@@ -36,6 +49,7 @@ NAV_GESTURES = {
 	"kb:NVDA+control+shift+r": "clearTextFiles",
 	"kb:NVDA+control+shift+v": "reportViewers",
 	"kb:NVDA+shift+control+p": "togglePlaySounds",
+	"kb:NVDA+shift+control+m": "viewerMenu",
 }
 
 
@@ -75,6 +89,7 @@ class GlobalPlugin(NVDA_GlobalPlugin):
 		self.filePositions = {i: -1 for i in range(len(FILES))}
 		settings.migrate_user_files()
 		self.settings = settings.load_and_complete()
+		viewers.load()
 		self._sessionConnected = False
 		self.recording = recorder.LiveRecording()
 		# Connected to the live now (not while retrying), and whether the session
@@ -333,7 +348,7 @@ class GlobalPlugin(NVDA_GlobalPlugin):
 		# the dialog does not open behind the focused window (F35).
 		gui.mainFrame.prePopup()
 		try:
-			dlg = dialogs.SettingsDialog(gui.mainFrame, self.settings)
+			dlg = dialogs.SettingsDialog(gui.mainFrame, self.settings, viewers.always_ignored())
 			self._settingsDialog = dlg
 			res = dlg.ShowModal()
 		finally:
@@ -346,6 +361,7 @@ class GlobalPlugin(NVDA_GlobalPlugin):
 		if res == wx.ID_OK:
 			auto_recording_before = self.settings.record_on_connect
 			self._apply_settings(dlg.chosen_settings())
+			viewers.keep_always_ignored(dlg.kept_ignored())
 			new_username = self.settings.username
 			if self.settings.record_on_connect and not auto_recording_before:
 				self._with_ffmpeg(lambda: None, otherwise=self._turn_off_auto_recording)
@@ -649,6 +665,7 @@ class GlobalPlugin(NVDA_GlobalPlugin):
 		self._cleanup_temp_files(hard_reset=True)
 		announcer.sound_manager.clear()
 		store.clear_all()
+		viewers.forget_lines()
 		positions.reset()
 
 		pipeline.reset_accumulators()
@@ -662,6 +679,145 @@ class GlobalPlugin(NVDA_GlobalPlugin):
 		count = pipeline.viewer_count
 		# Translators: Announced when reporting live viewer count. {count} is the number of viewers.
 		ui.message(_("{count} viewers").format(count=count))
+
+	# Translators: Describes the command opening the menu of the viewer the current line is about.
+	@script(description=_("Show the menu of the viewer on the current line"))
+	def script_viewerMenu(self, gesture):
+		if not self.active:
+			return
+		items = self._load_items()
+		if not items:
+			self._report_no_items()
+			return
+		viewer = viewers.for_line(items[self.index]) if 0 <= self.index < len(items) else None
+		if viewer is None:
+			# Translators: Announced when the viewer menu is asked for on a line about no viewer the add-on knows.
+			ui.message(_("No viewer known for this line"))
+			return
+		wx.CallAfter(self._show_viewer_menu, viewer)
+
+	def _viewer_menu(self, viewer):
+		"""The viewer menu's items: (label, action)."""
+		# Translators: Item of the viewer menu: gives the viewer a name of the host's choosing.
+		items = [(_("&Rename..."), lambda: self._rename_viewer(viewer))]
+		if viewers.custom_name(viewer.key):
+			# Translators: Item of the viewer menu: the viewer is named again as on TikTok.
+			items.append((_("Restore the &original name"), lambda: self._restore_viewer_name(viewer)))
+		if viewers.ignored(viewer.key):
+			# Translators: Item of the viewer menu of a viewer whose events are ignored.
+			items.append((_("Stop &ignoring"), lambda: self._stop_ignoring(viewer)))
+		else:
+			# Translators: Item of the viewer menu: the viewer's events are no longer written, spoken or played.
+			items.append((_("&Ignore..."), lambda: self._ask_to_ignore(viewer)))
+		if viewer.handle:
+			# Translators: Item of the viewer menu: copies the link to the viewer's TikTok profile.
+			items.append((_("&Copy the profile link"), lambda: self._copy_profile_link(viewer)))
+			# Translators: Item of the viewer menu: opens the viewer's TikTok profile in the web browser.
+			items.append((_("Open in &browser"), lambda: self._open_profile(viewer)))
+		return items
+
+	def _show_viewer_menu(self, viewer):
+		menu = wx.Menu()
+		actions = {}
+		for label, action in self._viewer_menu(viewer):
+			actions[menu.Append(wx.ID_ANY, label).GetId()] = action
+		gui.mainFrame.prePopup()
+		try:
+			action = actions.get(gui.mainFrame.GetPopupMenuSelectionFromUser(menu))
+			if action:
+				action()
+		finally:
+			gui.mainFrame.postPopup()
+			menu.Destroy()
+
+	def _viewer_name(self, viewer):
+		return viewers.custom_name(viewer.key) or viewer.name
+
+	def _rename_viewer(self, viewer):
+		current = self._viewer_name(viewer)
+		dialog = wx.TextEntryDialog(
+			gui.mainFrame,
+			# Translators: Label of the field for a viewer's new name. {name} is their name as on TikTok.
+			_("New name for {name}").format(name=viewer.label()),
+			# Translators: Title of the dialog renaming a viewer.
+			_("Rename viewer"),
+			value=current,
+		)
+		dialog.CentreOnScreen()
+		try:
+			if dialog.ShowModal() != wx.ID_OK:
+				return
+			name = " ".join(dialog.GetValue().split())
+		finally:
+			dialog.Destroy()
+		if not name or name == current:
+			return
+		if name == viewer.name:
+			viewers.restore_name(viewer)
+		else:
+			viewers.rename(viewer, name)
+		# Translators: Announced when a viewer's new name is saved.
+		ui.message(_("Name saved"))
+
+	def _restore_viewer_name(self, viewer):
+		viewers.restore_name(viewer)
+		# Translators: Announced when a viewer is named again as on TikTok.
+		ui.message(_("Original name restored"))
+
+	def _ask_to_ignore(self, viewer):
+		def ignore(always):
+			def callback(payload=None):
+				viewers.ignore(viewer, always)
+				if always:
+					# Translators: Announced when a viewer's events are ignored in every live from now on.
+					ui.message(_("Always ignored"))
+				else:
+					# Translators: Announced when a viewer's events are ignored until this live ends.
+					ui.message(_("Ignored in this live"))
+
+			return callback
+
+		buttons = (
+			message.Button(
+				id=message.ReturnCode.CUSTOM_1,
+				# Translators: Button ignoring the viewer until the live ends.
+				label=_("Only in this &live"),
+				callback=ignore(False),
+				defaultFocus=True,
+			),
+			message.Button(
+				id=message.ReturnCode.CUSTOM_2,
+				# Translators: Button ignoring the viewer in every live.
+				label=_("&Always"),
+				callback=ignore(True),
+			),
+			message.DefaultButton.CANCEL.value._replace(fallbackAction=True),
+		)
+		dialog = message.MessageDialog(
+			gui.mainFrame,
+			# Translators: Asked before ignoring a viewer. {name} is the viewer's name.
+			_("Ignore {name} only in this live or always?").format(name=self._viewer_name(viewer)),
+			_("TikTok Live Reader"),
+			message.DialogType.STANDARD,
+			buttons=buttons,
+		)
+		dialog.Show()
+
+	def _stop_ignoring(self, viewer):
+		viewers.stop_ignoring(viewer)
+		# Translators: Announced when a viewer's events are written, spoken and played again.
+		ui.message(_("No longer ignored"))
+
+	def _copy_profile_link(self, viewer):
+		if api.copyToClip(viewer.profile_link):
+			# Translators: Announced when the link to a viewer's TikTok profile is copied.
+			ui.message(_("Profile link copied"))
+
+	def _open_profile(self, viewer):
+		try:
+			os.startfile(viewer.profile_link)
+		except OSError:
+			log.warning("TikTok Live Reader: opening a profile in the browser", exc_info=True)
 
 	def terminate(self):
 		try:

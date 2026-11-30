@@ -677,10 +677,11 @@ def stamp(line):
 	return line.rsplit("  ", 1)[-1]
 
 
-def viewer_menu(run, line_combo, line_pattern, who):
+def viewer_menu(run, line_combo, line_pattern, who, menu=None):
 	"""Go to a line and open its viewer menu, on Rename."""
 	run.press_and_hear(line_combo, line_pattern, f"{who}'s line")
-	return run.press_and_hear("nvda+shift+control+m", r"Rename\.\.\.", f"{who}'s menu opens on Rename")
+	rename = (menu or {}).get("rename", r"Rename\.\.\.")
+	return run.press_and_hear("nvda+shift+control+m", rename, f"{who}'s menu opens on Rename")
 
 
 def config_file(run, name):
@@ -690,84 +691,130 @@ def config_file(run, name):
 		return {}
 
 
-def scenario_viewers(run):
+# What the viewer menu says, from the add-on's translations (addon/locale).
+VIEWER_SAYS = {
+	"en": {
+		"rename": r"Rename\.\.\.",
+		"restore": r"Restore the original name",
+		"ignore": r"Ignore\.\.\.",
+		"stop ignoring": r"Stop ignoring",
+		"copy": r"Copy the profile link",
+		"open": r"Open in browser",
+		"rename dialog": r"Rename viewer",
+		"new name": r"New name for Alice \(@alice\)",
+		"saved": r"Name saved",
+		"question": r"Ignore {name} only in this live or always\?",
+		"only live": r"Only in this live\s+button",
+		"always": r"Always\s+button",
+		"ignored live": r"Ignored in this live",
+		"ignored always": r"Always ignored",
+		"copied": r"Profile link copied",
+		"stats line": r"Viewers: ",
+		"nobody": r"No viewer known for this line",
+	},
+	"bg": {
+		"rename": r"Преименуване\.\.\.",
+		"restore": r"Връщане на оригиналното име",
+		"ignore": r"Игнориране\.\.\.",
+		"stop ignoring": r"Спиране на игнорирането",
+		"copy": r"Копиране на линка към профила",
+		"open": r"Отваряне в браузър",
+		"rename dialog": r"Преименуване на зрител",
+		"new name": r"Ново име за Alice \(@alice\)",
+		"saved": r"Името е запазено",
+		"question": r"Да се игнорира ли {name} само в този лайф или винаги\?",
+		"only live": r"Само в този лайф\s+бутон",
+		"always": r"Винаги\s+бутон",
+		"ignored live": r"Игнориран в този лайф",
+		"ignored always": r"Игнориран винаги",
+		"copied": r"Линкът към профила е копиран",
+		"stats line": r"Зрители: ",
+		"nobody": r"Няма известен зрител за този ред",
+	},
+}
+
+
+def scenario_viewers(run, language="en"):
 	"""The viewer menu (NVDA+Shift+Control+M) in real NVDA on a replayed live:
 	its items, renaming, ignoring in this live and always, the profile link copied
-	and opened, a line about nobody, and the settings page of those ignored always."""
+	and opened, a line about nobody, and the settings page of those ignored always
+	(the browser and the settings page in English only)."""
+	says, menu = SAYS[language], VIEWER_SAYS[language]
 	if not run.wait_for_nvda():
 		return
-	run.press_and_hear("nvda+control+shift+t", r"^TikTok Live Reader On$", "switching on")
-	run.hear(r"^Connected to user: host$", "connected")
+	run.press_and_hear("nvda+control+shift+t", f"^{says['on']}$", "switching on")
+	run.hear(f"^{says['connected']}$", "connected")
 	time.sleep(3)
 
-	viewer_menu(run, "control+shift+home", r"^Alice: hello  ", "Alice")
-	run.press_and_hear("down", r"^Ignore\.\.\.", "then Ignore")
-	run.press_and_hear("down", r"^Copy the profile link", "then Copy the profile link")
-	run.press_and_hear("down", r"^Open in browser", "then Open in browser")
-	run.press_and_hear("down", r"^Rename\.\.\.", "and round to Rename")
-	run.press_and_hear("enter", r"Rename viewer", "the rename dialog")
-	run.hear(r"New name for Alice \(@alice\)", "the field names Alice", timeout=3)
+	viewer_menu(run, "control+shift+home", r"^Alice: hello  ", "Alice", menu)
+	run.press_and_hear("down", f"^{menu['ignore']}", "then Ignore")
+	run.press_and_hear("down", f"^{menu['copy']}", "then Copy the profile link")
+	run.press_and_hear("down", f"^{menu['open']}", "then Open in browser")
+	run.press_and_hear("down", f"^{menu['rename']}", "and round to Rename")
+	run.press_and_hear("enter", menu["rename dialog"], "the rename dialog")
+	run.hear(menu["new name"], "the field names Alice", timeout=3)
 	time.sleep(0.5)
 	press("control+a")
 	type_text("Sister")
 	renamed_at = now()
-	run.press_and_hear("enter", r"^Name saved$", "the new name is saved")
+	run.press_and_hear("enter", f"^{menu['saved']}$", "the new name is saved")
 	time.sleep(2)
 	run.check("said after saving", True, repr(run.since_mark()))
 
-	viewer_menu(run, "control+shift+home", r"^Alice: hello  ", "Alice again")
-	run.press_and_hear("down", r"^Restore the original name", "Restore the original name after renaming")
+	viewer_menu(run, "control+shift+home", r"^Alice: hello  ", "Alice again", menu)
+	run.press_and_hear("down", f"^{menu['restore']}", "Restore the original name after renaming")
 	press("escape")
 	time.sleep(1)
 
-	viewer_menu(run, "control+shift+down", r"^Bob: hi there  ", "Bob")
-	run.press_and_hear("down", r"^Ignore\.\.\.", "Bob's Ignore")
-	run.press_and_hear("enter", r"Ignore Bob only in this live or always\?", "the question for Bob")
-	run.hear(r"Only in this live\s+button", "on Only in this live", timeout=3)
+	viewer_menu(run, "control+shift+down", r"^Bob: hi there  ", "Bob", menu)
+	run.press_and_hear("down", f"^{menu['ignore']}", "Bob's Ignore")
+	run.press_and_hear("enter", menu["question"].format(name="Bob"), "the question for Bob")
+	run.hear(menu["only live"], "on Only in this live", timeout=3)
 	ignored_at = now()
-	run.press_and_hear("enter", r"^Ignored in this live$", "Bob ignored in this live")
+	run.press_and_hear("enter", f"^{menu['ignored live']}$", "Bob ignored in this live")
 	time.sleep(2)
 	run.check("said after ignoring", True, repr(run.since_mark()))
 
-	viewer_menu(run, "control+shift+down", r"^Carol: hey  ", "Carol")
-	run.press_and_hear("down", r"^Ignore\.\.\.", "Carol's Ignore")
-	run.press_and_hear("enter", r"Ignore Carol only in this live or always\?", "the question for Carol")
-	run.press_and_hear("tab", r"^Always\s+button", "the Always button")
+	viewer_menu(run, "control+shift+down", r"^Carol: hey  ", "Carol", menu)
+	run.press_and_hear("down", f"^{menu['ignore']}", "Carol's Ignore")
+	run.press_and_hear("enter", menu["question"].format(name="Carol"), "the question for Carol")
+	run.press_and_hear("tab", f"^{menu['always']}", "the Always button")
 	always_at = now()
-	run.press_and_hear("enter", r"^Always ignored$", "Carol ignored always")
+	run.press_and_hear("enter", f"^{menu['ignored always']}$", "Carol ignored always")
 
-	viewer_menu(run, "control+shift+up", r"^Bob: hi there  ", "Bob again")
-	run.press_and_hear("down", r"^Stop ignoring", "Stop ignoring for Bob")
+	viewer_menu(run, "control+shift+up", r"^Bob: hi there  ", "Bob again", menu)
+	run.press_and_hear("down", f"^{menu['stop ignoring']}", "Stop ignoring for Bob")
 	press("escape")
 	time.sleep(1)
 
-	viewer_menu(run, "control+shift+home", r"^Alice: hello  ", "Alice for the link")
+	viewer_menu(run, "control+shift+home", r"^Alice: hello  ", "Alice for the link", menu)
 	press("down")
 	time.sleep(0.3)
-	run.press_and_hear("down", r"^Copy the profile link", "Copy the profile link")
-	run.press_and_hear("enter", r"^Profile link copied$", "the link is copied")
+	run.press_and_hear("down", f"^{menu['copy']}", "Copy the profile link")
+	run.press_and_hear("enter", f"^{menu['copied']}$", "the link is copied")
 	copied = clipboard_text()
 	run.check("the clipboard holds the link", copied == "https://www.tiktok.com/@alice", repr(copied))
 
-	before = browsers()
-	viewer_menu(run, "control+shift+home", r"^Alice: hello  ", "Alice for the browser")
-	for _item in range(3):
-		press("down")
-		time.sleep(0.3)
-	press("enter")
-	started = time.monotonic()
-	while browsers() <= before and time.monotonic() - started < 20:
-		time.sleep(0.5)
-	run.check("the browser opens", browsers() > before, f"{time.monotonic() - started:.1f} s")
-	time.sleep(3)
-	subprocess.run(["taskkill", "/IM", "msedge.exe", "/F"], capture_output=True)
-	time.sleep(2)
+	if language == "en":
+		before = browsers()
+		viewer_menu(run, "control+shift+home", r"^Alice: hello  ", "Alice for the browser", menu)
+		for _item in range(3):
+			press("down")
+			time.sleep(0.3)
+		press("enter")
+		started = time.monotonic()
+		while browsers() <= before and time.monotonic() - started < 20:
+			time.sleep(0.5)
+		run.check("the browser opens", browsers() > before, f"{time.monotonic() - started:.1f} s")
+		time.sleep(3)
+		subprocess.run(["taskkill", "/IM", "msedge.exe", "/F"], capture_output=True)
+		time.sleep(2)
 
 	for _file in range(7):
 		press("control+shift+right")
 		time.sleep(0.3)
-	run.press_and_hear("control+shift+home", r"^Viewers: ", "a line of the stats")
-	run.press_and_hear("nvda+shift+control+m", r"^No viewer known for this line$", "a line about nobody")
+	run.press_and_hear("control+shift+home", f"^{menu['stats line']}", "a line of the stats")
+	run.press_and_hear("nvda+shift+control+m", f"^{menu['nobody']}$", "a line about nobody")
 	for _file in range(7):
 		press("control+shift+left")
 		time.sleep(0.3)
@@ -791,10 +838,10 @@ def scenario_viewers(run):
 	carol_late = [line for line in comments if line.startswith("Carol:") and stamp(line) > always_at]
 	run.check("nothing of Bob after he was ignored", not bob_late, repr(bob_late[:5]))
 	run.check("nothing of Carol after she was ignored", not carol_late, repr(carol_late[:5]))
-	run.press_and_hear("nvda+control+shift+t", r"^TikTok Live Reader Off$", "switching off")
+	run.press_and_hear("nvda+control+shift+t", f"^{says['off']}$", "switching off")
 
-	if open_dialog(run, "the settings"):
-		for _page in range(5):
+	if language == "en" and open_dialog(run, "the settings"):
+		for _page in range(4):
 			press("control+tab")
 			time.sleep(0.3)
 		run.press_and_hear(
@@ -805,8 +852,9 @@ def scenario_viewers(run):
 		run.press_and_hear("space", r"Viewers always ignored\s+list", "the focus back on the list")
 		press("enter")
 		time.sleep(1.5)
+		data = config_file(run, "tiktokLiveReader-viewers.json")
+		run.check("nobody ignored always any more", data.get("ignored") == {}, repr(data))
 	data = config_file(run, "tiktokLiveReader-viewers.json")
-	run.check("nobody ignored always any more", data.get("ignored") == {}, repr(data))
 	names = [entry.get("custom") for entry in (data.get("names") or {}).values()]
 	run.check("the new name is kept", names == ["Sister"], repr(data))
 	run.end_stream()
@@ -911,6 +959,7 @@ SCENARIOS = {
 	"recording": scenario_recording,
 	"recording-installed": scenario_recording_installed,
 	"viewers": scenario_viewers,
+	"viewers-bg": lambda run: scenario_viewers(run, "bg"),
 	"viewers-live": scenario_viewers_live,
 }
 

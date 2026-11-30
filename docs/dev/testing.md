@@ -248,6 +248,38 @@ latest release, with the same size and SHA-256. In the sandbox on
 2026-10-15, after F39: `recording`, `settings` and `smoke` pass on all three
 NVDA versions, no crash.
 
+### The viewer menu
+
+`viewers` (`-Recording viewers.jsonl`, `tools/make_fixtures.py`: Alice, Bob
+and Carol commenting in turn for two and a half minutes) opens the menu with
+NVDA+shift+control+m on their lines and checks its items in order, renaming
+(the dialog, "Name saved", Restore the original name offered after), ignoring
+Bob in this live and Carol always (the question, its buttons), Stop ignoring,
+the profile link on the clipboard, the browser opening (Edge, closed after),
+a stats line about nobody; then that the files have Alice's later comments
+under her new name and nothing of Bob or Carol after they were ignored, and
+on the settings page "Ignored viewers" that Carol is listed and Remove takes
+her out on OK. `viewers-bg` does the same in Bulgarian, without the browser
+and the settings page. `viewers-live` (`-Recording ""`, the live's user in
+`artifacts\sandbox\fixtures\live-user.txt`) sets that user in the settings,
+renames the last comment's viewer and ignores the one before, copies a link,
+presses NVDA+t every 5 s for 90 s, and checks the files against
+`tiktokLiveReader-lines.json`.
+
+On the host (2026-11-30) the add-on's session, with tests/support for NVDA,
+ran twice on two real lives at once (angels_venus, wahanfx; 6 and 10 minutes,
+every event written): after a minute the busiest commenter was renamed, the
+next ignored in this live and another always. 1810 lines, every one but two
+anonymous joins ("someone") knew its viewer; every later line of the renamed
+one carried the new name (and 15 announcements); one ignored viewer wrote 21
+comments afterwards, counted in stats.txt and neither written nor announced;
+nothing logged. A third connection a minute after the first two failed three
+times and connected on its own a minute later: the signing server's limit.
+Replayed on recorded time, four recorded lives (2026-11-08 angels_venus,
+krisipisi03, wahanfx; the user's of 2026-11-29) gave the same files, speech,
+sounds, stats and top lists before and after the change, with names cleaned
+and not (`tools/snapshot_addon.py`, `compare_snapshots.py`).
+
 ## Building
 
 `scons` with `artifacts/tools/build-venv/Scripts` first in PATH. It rebuilds

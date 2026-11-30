@@ -292,4 +292,9 @@ all 84 recorded, its field of length 0); the room title.
    - The menu is a wx popup on NVDA's main frame between prePopup and
      postPopup, as NVDA shows its own menu, with the chosen item's action run
      before postPopup; the question is NVDA's MessageDialog with two buttons of
-     its own (`ReturnCode.CUSTOM_1`, `CUSTOM_2`) and Cancel.
+     its own (`ReturnCode.CUSTOM_1`, `CUSTOM_2`) and Cancel. Windows chose no
+     item of the menu (the sandbox heard only "Context menu" until a Down
+     arrow), so when the menu takes the focus the plugin's `event_gainFocus`
+     sends one Down arrow: NVDA says "Context menu", then "Rename... r", 0.25 s
+     after the key. After the menu or a dialog closes NVDA says the result
+     first ("Name saved"), then the window the focus goes back to.

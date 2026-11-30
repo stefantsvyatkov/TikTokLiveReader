@@ -266,6 +266,18 @@ renames the last comment's viewer and ignores the one before, copies a link,
 presses NVDA+t every 5 s for 90 s, and checks the files against
 `tiktokLiveReader-lines.json`.
 
+The first sandbox run (2026-11-30, 2026.3) found the menu opening with no item
+chosen ("Context menu" alone until a Down arrow); since the fix NVDA says
+"Context menu" and "Rename... r" 0.25 s after the key. Then every scenario on
+all three NVDA versions passed (`Run-All.ps1`, ten scenarios, 726 steps:
+`viewers` 56 and `viewers-bg` 46 each; stress 22 of 22 answers, median 0.13
+s, NVDA's memory 152-162 MB before and 225-241 MB after), and `viewers-live`
+on real lives (wahanfx on 2026.3, angels_venus on 2026.1.1 and 2026.2): the
+menu on the last comment, the name and the ignoring in the files, a link
+copied, NVDA answering 18 of 18 in at most 0.14 s, nothing in the log. After
+"Name saved" or "Ignored in this live" NVDA says the window the focus goes
+back to (the desktop there).
+
 On the host (2026-11-30) the add-on's session, with tests/support for NVDA,
 ran twice on two real lives at once (angels_venus, wahanfx; 6 and 10 minutes,
 every event written): after a minute the busiest commenter was renamed, the

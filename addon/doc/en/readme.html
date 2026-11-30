@@ -42,6 +42,7 @@ This add-on connects to TikTok Live streams and extracts information from them i
 <li>Top Gifters leaderboard: ranks users from most active to least active based on diamonds sent.</li>
 <li>Top Likers leaderboard: ranks users based on their total likes during the stream.</li>
 <li>Record live streams as video or audio files, saved by default in the Videos\TikTok live folder.</li>
+<li>A menu for each viewer with the following options: Rename, Ignore, Copy profile link, and Open in browser.</li>
 </ul>
 
 TikTok Live Reader allows hosts or viewers to monitor essential stream data without external tools. The data is saved in text files located in the Documents\TikTok live folder. They can be reviewed later. The add-on extracts the following data types into separate files:
@@ -62,7 +63,7 @@ TikTok Live Reader allows hosts or viewers to monitor essential stream data with
 
 <h2 align="center">Settings</h2>
 
-TikTok Live Reader has its own settings window, which can be opened with the shortcut NVDA+Shift+Control+L. It contains 5 tabs:
+TikTok Live Reader has its own settings window, which can be opened with the shortcut NVDA+Shift+Control+L. It contains 6 tabs:
 
 <h3 align="center">General</h3>
 
@@ -108,6 +109,15 @@ This section determines how sessions are recorded. The following settings are av
 
 Recording needs FFmpeg, a free program. The first time recording is turned on, the add-on asks whether to download FFmpeg (about 109 MB). It is installed into NVDA's configuration folder.
 
+<h3 align="center">Ignored viewers</h3>
+
+This section lists viewers whose events are permanently ignored. The following controls are available:
+
+<ul>
+<li>Profiles - Shows the names of permanently ignored viewers.</li>
+<li>Remove - Stops ignoring the selected viewer. The change takes effect when the settings are saved.</li>
+</ul>
+
 <h2 align="center">How to use the add-on</h2>
 
 Press NVDA+Shift+Control+T and the TikTok Live Reader client will try to connect to the user. Connection status is announced automatically. Once connected, the following shortcuts are available:
@@ -124,9 +134,25 @@ Press NVDA+Shift+Control+T and the TikTok Live Reader client will try to connect
 <li>NVDA+Shift+Control+P - Toggles sounds on or off.</li>
 <li>NVDA+Shift+Control+R - Clears the text files after confirmation.</li>
 <li>NVDA+Shift+Control+E - Starts or stops recording the live.</li>
+<li>Applications or Shift+F10 - Opens the viewer menu for the current line in the file.</li>
 </ul>
 
 Press NVDA+Shift+Control+T to terminate the add-on session. The collected data is available in Documents\TikTok live folder by default. If session archiving is enabled, completed sessions are stored in its Backups subfolder.
+
+<h2 align="center">Viewer menu</h2>
+
+It can be opened from any line in the text files that contains a viewer's activity, such as a comment, like, gift, or visit. Navigate to the desired line and press Applications or Shift+F10. The following options are available:
+
+<ul>
+<li>Rename - Assigns a name of your choice to the viewer. The add-on remembers it for future lives and uses it in text files, automatic speech and so on. Previously recorded lines keep the old name.</li>
+<li>Restore original name - Appears after renaming and restores the viewer's name from TikTok.</li>
+<li>Ignore - Lets you ignore a viewer only during the current live or permanently. Their events are no longer recorded, announced, or accompanied by sounds, and they are excluded from the top lists. However, their activity is still counted in stats.txt. Temporary ignoring lasts until the next live starts. Permanently ignored viewers appear in the Ignored viewers settings tab.</li>
+<li>Stop ignoring - Appears for viewers who are already ignored.</li>
+<li>Copy profile link.</li>
+<li>Open in browser - Shows it in the default browser.</li>
+</ul>
+
+The add-on identifies viewers by their TikTok accounts. For lines without viewer information, such as those in stats.txt, or lines created by an older version of the add-on, the message “No viewer found for this line” is announced.
 
 <h2 align="center">Notes</h2>
 
@@ -152,6 +178,9 @@ Press NVDA+Shift+Control+T to terminate the add-on session. The collected data i
 
 <ol>
 <li>Live streams can now be recorded as video or audio files. Recording has its own settings tab and can be started or stopped with NVDA+Shift+Control+E.</li>
+<li>Added a viewer menu, opened with Applications or Shift+F10 on any line containing viewer information. It allows renaming, ignoring a viewer's events, and copying or opening their TikTok profile link.</li>
+<li>A new Ignored viewers tab in the settings. It shows the profiles selected for permanent ignoring.</li>
+<li>The add-on now announces when a live with age restrictions cannot be recorded.</li>
 <li>Reposts are now handled like regular shares, with each action identified in shares.txt.</li>
 <li>Added a Fan club members checkbox to the Events, Auto speak, and Sounds settings. New members can be logged in events.txt, announced automatically, and reported with a dedicated sound.</li>
 <li>Whenever a live is paused or resumed, the add-on announces and records it in the events file.</li>

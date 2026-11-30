@@ -40,6 +40,11 @@ JOIN_TIMEOUT = 600
 LOG_PATH = settings.CONFIG_DIR / "tiktokLiveReader-ffmpeg.log"
 
 
+class AgeRestricted(Exception):
+	"""What ``room_info`` raises for an age restricted live: TikTok gives its room
+	info, and with it the stream address, only to viewers signed in."""
+
+
 def stream_url(room_info, quality):
 	"""The FLV address of the live's stream in ``quality`` ("video" or "audio"),
 	from the room info; None when it has none."""
@@ -282,8 +287,9 @@ class LiveRecording:
 		return self._starting is not None or self._parts is not None
 
 	def start(self, username, quality, folder, done, lost=None):
-		"""Start recording; ``done(started)`` is called from the worker thread, and
-		``lost()`` from another when FFmpeg ended and could not be started again."""
+		"""Start recording; ``done(started, age_restricted)`` is called from the worker
+		thread, and ``lost()`` from another when FFmpeg ended and could not be started
+		again."""
 		with self._lock:
 			if self.active:
 				return
@@ -293,7 +299,7 @@ class LiveRecording:
 		).start()
 
 	def _start(self, attempt, username, quality, folder, done, lost):
-		started = False
+		started = age_restricted = False
 		parts = None
 		try:
 			if self._room_info is None:
@@ -315,6 +321,9 @@ class LiveRecording:
 					started = started and self._starting is attempt
 			else:
 				log.warning(f"TikTok Live Reader: no recording (stream address {bool(url)}, FFmpeg {ffmpeg})")
+		except AgeRestricted:
+			age_restricted = True
+			log.info(f"TikTok Live Reader: no recording, {username}'s live is age restricted")
 		except Exception:
 			log.warning("TikTok Live Reader: the recording could not start", exc_info=True)
 		finally:
@@ -323,7 +332,7 @@ class LiveRecording:
 					self._starting = None
 		if parts is not None:
 			threading.Thread(target=self._watch, args=(parts,), daemon=True).start()
-		done(started)
+		done(started, age_restricted)
 
 	def _watch(self, parts):
 		"""Start FFmpeg again whenever it ends by itself; when TikTok has ended the

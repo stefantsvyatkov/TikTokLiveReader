@@ -1,5 +1,6 @@
 """Recording a live (recorder.py): the stream address, the file and FFmpeg's process."""
 
+import asyncio
 import datetime
 import json
 import os
@@ -12,6 +13,7 @@ from pathlib import Path
 from . import support
 
 recorder = support.load("recorder")
+adapter = support.load("tiktok_adapter")
 FAKE_FFMPEG = [sys.executable, str(Path(__file__).with_name("fake_ffmpeg.py"))]
 
 
@@ -175,7 +177,13 @@ class StartingAgain(unittest.TestCase):
 
 		self.started, self.lost = [], []
 		live = recorder.LiveRecording(room_info=info)
-		live.start("host", "video", self.folder, self.started.append, lambda: self.lost.append(True))
+		live.start(
+			"host",
+			"video",
+			self.folder,
+			lambda started, age_restricted: self.started.append(started),
+			lambda: self.lost.append(True),
+		)
 		self.assertTrue(wait_until(lambda: self.started), "not started")
 		return live
 
@@ -227,6 +235,70 @@ class StartingAgain(unittest.TestCase):
 		self.assertFalse(live.stop())
 		(recording,) = self.folder.iterdir()
 		self.assertEqual(recording.read_text(encoding="utf-8").splitlines()[-1], "cut")
+
+
+class AgeRestricted(unittest.TestCase):
+	# 2026-11-26: ziki_music's live could not be recorded, and the add-on only said so.
+	class Web:
+		def __init__(self, info=None, error=None, status_code=None):
+			self.params = {}
+			self.info, self.error, self.status_code = info, error, status_code
+			self.asked = []
+
+		async def fetch_room_id_from_api(self, unique_id):
+			return "7"
+
+		async def fetch_room_info(self):
+			if self.error:
+				raise self.error
+			return self.info
+
+		async def get(self, url, extra_params):
+			self.asked.append((url, extra_params))
+			status_code = self.status_code
+
+			class Response:
+				def json(self):
+					return {"status_code": status_code, "data": {"prompts": ""}}
+
+			return Response()
+
+	class AgeRestrictedError(Exception):
+		"""Named as the library's, which it raises for any room info of at most one key."""
+
+	def room_info(self, web):
+		client = type("Client", (), {"unique_id": "host", "web": web})()
+		return asyncio.run(adapter._room_info(client, "https://webcast"))
+
+	def test_tiktok_s_status_tells_an_age_restricted_live(self):
+		web = self.Web(error=self.AgeRestrictedError(), status_code=adapter.AGE_RESTRICTED)
+		with self.assertRaises(recorder.AgeRestricted):
+			self.room_info(web)
+		self.assertEqual(web.asked, [("https://webcast/room/info/", {"room_id": "7"})])
+
+	def test_the_library_s_error_alone_is_not_taken_for_one(self):
+		# It is also raised for offline users and when many requests come at once.
+		web = self.Web(error=self.AgeRestrictedError(), status_code=0)
+		with self.assertRaises(self.AgeRestrictedError):
+			self.room_info(web)
+
+	def test_a_room_info_given_is_not_asked_again(self):
+		web = self.Web(info={"status": 2})
+		self.assertEqual(self.room_info(web), {"status": 2})
+		self.assertEqual(web.asked, [])
+
+	def test_the_recording_tells_it(self):
+		def refused(username):
+			raise recorder.AgeRestricted(username)
+
+		results = []
+		folder = Path(tempfile.mkdtemp(dir=support.ROOT))
+		live = recorder.LiveRecording(room_info=refused)
+		live.start("host", "video", folder, lambda *result: results.append(result))
+		self.assertTrue(wait_until(lambda: results), "not told")
+		self.assertEqual(results, [(False, True)])
+		self.assertFalse(live.active)
+		self.assertEqual(list(folder.iterdir()), [])
 
 
 if __name__ == "__main__":

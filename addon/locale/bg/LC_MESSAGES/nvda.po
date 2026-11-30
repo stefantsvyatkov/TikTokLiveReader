@@ -417,6 +417,10 @@ msgstr "Записът е спрян"
 msgid "Could not start recording"
 msgstr "Неуспешно започване на запис"
 
+#. Translators: Announced when the recording cannot start because the live is age restricted.
+msgid "Could not start recording: the live is age restricted"
+msgstr "Неуспешно започване на запис: лайфът е с възрастово ограничение"
+
 #. Translators: Asked before downloading FFmpeg, which recording needs. {size} is the download's size in megabytes.
 msgid "Recording needs FFmpeg, a free program of about {size} MB. Install it now?"
 msgstr "За записа е нужна безплатната програма FFmpeg, около {size} MB. Да се инсталира ли сега?"

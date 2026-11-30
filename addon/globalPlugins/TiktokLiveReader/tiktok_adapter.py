@@ -12,9 +12,11 @@ from pathlib import Path
 
 from logHandler import log
 
-from . import events, vendor
+from . import events, recorder, vendor
 
 LIB_DIR = Path(__file__).resolve().parent / "lib"
+# TikTok's status for the room info of an age restricted live asked without signing in.
+AGE_RESTRICTED = 4003110
 _runtime = None
 _runtime_lock = threading.Lock()
 
@@ -200,21 +202,38 @@ def new_client(username, classes, deliver, on_connected, on_live_end):
 def room_info(username):
 	"""The room info of ``username``'s live (stream addresses, start time): TikTok
 	requests, not the sign server. Runs a loop of its own, so call it from a worker
-	thread; raises when it cannot be fetched."""
+	thread; raises recorder.AgeRestricted for an age restricted live, and something
+	else when it cannot be fetched."""
 
-	async def fetch(client_class):
+	async def fetch(client_class, webcast_url):
 		client = client_class(unique_id=username)
 		try:
-			room_id = int(await client.web.fetch_room_id_from_api(client.unique_id))
-			client.web.params["room_id"] = str(room_id)
-			return await client.web.fetch_room_info()
+			return await _room_info(client, webcast_url)
 		finally:
 			await client.web.close()
 
 	with library_scope():
 		from TikTokLive import TikTokLiveClient
+		from TikTokLive.client.web.web_settings import WebDefaults
 
-		return asyncio.run(fetch(TikTokLiveClient))
+		return asyncio.run(fetch(TikTokLiveClient, WebDefaults.tiktok_webcast_url))
+
+
+async def _room_info(client, webcast_url):
+	room_id = int(await client.web.fetch_room_id_from_api(client.unique_id))
+	client.web.params["room_id"] = str(room_id)
+	try:
+		return await client.web.fetch_room_info()
+	except Exception as error:
+		# The library's AgeRestrictedError is no proof (docs/dev/library.md); TikTok's
+		# status, which the library does not keep, is.
+		if type(error).__name__ == "AgeRestrictedError":
+			response = await client.web.get(
+				url=webcast_url + "/room/info/", extra_params={"room_id": str(room_id)}
+			)
+			if response.json().get("status_code") == AGE_RESTRICTED:
+				raise recorder.AgeRestricted(client.unique_id) from error
+		raise
 
 
 def is_live(username, classes):

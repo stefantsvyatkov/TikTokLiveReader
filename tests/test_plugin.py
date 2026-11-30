@@ -454,6 +454,21 @@ class Recording(PluginTest):
 		self.assertTrue(f.wait_until(said("Could not start recording")), support.spoken)
 		self.assertFalse(plugin.recording.active)
 
+	def test_an_age_restricted_live_is_said(self):
+		def refused(username):
+			raise G.recorder.AgeRestricted(username)
+
+		plugin = self.plugin()
+		plugin.recording = G.recorder.LiveRecording(room_info=refused)
+		self.start(plugin)
+		plugin.script_toggleRecording(None)
+		self.assertTrue(
+			f.wait_until(said("Could not start recording: the live is age restricted")), support.spoken
+		)
+		self.assertNotIn("Could not start recording", support.spoken)
+		self.assertFalse(plugin.recording.active)
+		self.assertEqual(list(self.folder.iterdir()), [])
+
 	def test_without_ffmpeg_the_command_asks_to_install_it(self):
 		self.ffmpeg.executable = lambda: None
 		plugin = self.plugin()

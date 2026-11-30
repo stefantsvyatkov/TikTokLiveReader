@@ -408,15 +408,19 @@ class GlobalPlugin(NVDA_GlobalPlugin):
 	def _start_recording(self):
 		token = self._connectionToken
 
-		def done(started):
+		def done(started, age_restricted):
 			def report():
 				if self._connectionToken is not token or not self._recordingWanted:
 					return
 				if started:
 					# Translators: Announced when the recording of the live starts.
 					ui.message(_("Recording started"))
+					return
+				self._recordingWanted = False
+				if age_restricted:
+					# Translators: Announced when the recording cannot start because the live is age restricted.
+					ui.message(_("Could not start recording: the live is age restricted"))
 				else:
-					self._recordingWanted = False
 					# Translators: Announced when the recording of the live cannot start.
 					ui.message(_("Could not start recording"))
 

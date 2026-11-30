@@ -421,6 +421,10 @@ msgstr "Rekaman dihentikan"
 msgid "Could not start recording"
 msgstr "Tidak dapat memulai rekaman"
 
+#. Translators: Announced when the recording cannot start because the live is age restricted.
+msgid "Could not start recording: the live is age restricted"
+msgstr "Tidak dapat memulai rekaman: live ini dibatasi usia"
+
 #. Translators: Asked before downloading FFmpeg, which recording needs. {size} is the download's size in megabytes.
 msgid "Recording needs FFmpeg, a free program of about {size} MB. Install it now?"
 msgstr "Rekaman memerlukan FFmpeg, program gratis berukuran sekitar {size} MB. Instal sekarang?"

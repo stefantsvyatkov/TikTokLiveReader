@@ -236,3 +236,11 @@ its full info and `age_restricted: {"restricted": false, ...}`.
   info with 4003110 and `{"prompts": ""}`, and `/api-live/user/room/` gave
   `status` 2 with an empty `liveRoom` (no title, `startTime` 0, no
   `streamData`), so this time Duration counted from connecting as well.
+- 2026-11-30, at the user's wish, the plugin says why: when the library raises
+  AgeRestrictedError, `tiktok_adapter.room_info` asks `/webcast/room/info/`
+  once more itself, since the library keeps no status, and only 4003110 makes
+  it `recorder.AgeRestricted` ("Could not start recording: the live is age
+  restricted"); anything else stays "Could not start recording". ziki_music
+  and angelow7.7.7 answered 4003110 that night while offline (status 4) as
+  well; offline users of ordinary lives give their last room's info with
+  status 4.

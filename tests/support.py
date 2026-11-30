@@ -28,6 +28,7 @@ NVDA_CONFIG.mkdir()
 spoken = []
 dialogs = []
 clipboard = []
+keys_sent = []
 # (level, message) of everything the add-on logged.
 logged = []
 
@@ -129,6 +130,13 @@ def _install_nvda_stand_ins():
 	_module("scriptHandler", script=_script)
 	_module("ui", message=spoken.append)
 	_module("api", copyToClip=lambda text, notify=False: clipboard.append(text) or True)
+	_module("controlTypes", Role=types.SimpleNamespace(POPUPMENU="popupmenu"))
+	_module(
+		"keyboardHandler",
+		KeyboardInputGesture=types.SimpleNamespace(
+			fromName=lambda name: types.SimpleNamespace(send=lambda: keys_sent.append(name))
+		),
+	)
 	message = _module(
 		"gui.message",
 		Button=Button,

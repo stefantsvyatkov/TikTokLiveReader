@@ -399,6 +399,20 @@ class TheMenu(PluginTest):
 		self.menu()["Open in &browser"]()
 		self.assertEqual(opened, ["https://www.tiktok.com/@alice.tt"])
 
+	def test_the_menu_starts_on_its_first_item(self):
+		self.on_line(f.comment(alice, "hi"))
+		support.keys_sent.clear()
+		handled = []
+		menu = types.SimpleNamespace(role="popupmenu")
+		other = types.SimpleNamespace(role="window")
+		self.plugin.event_gainFocus(menu, lambda: handled.append("menu"))
+		self.plugin._viewerMenuOpening = True
+		self.plugin.event_gainFocus(other, lambda: handled.append("other"))
+		self.plugin.event_gainFocus(menu, lambda: handled.append("menu"))
+		self.plugin.event_gainFocus(menu, lambda: handled.append("menu"))
+		self.assertEqual(handled, ["menu", "other", "menu", "menu"])
+		self.assertEqual(support.keys_sent, ["downArrow"])
+
 	def test_no_profile_items_without_a_handle(self):
 		self.on_line(f.comment(alice, "hi"))
 		self.assertEqual(

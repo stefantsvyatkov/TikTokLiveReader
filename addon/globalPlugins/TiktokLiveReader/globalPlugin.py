@@ -15,7 +15,9 @@ from . import (
 )
 from .i18n import _
 import api
+import controlTypes
 from globalPluginHandler import GlobalPlugin as NVDA_GlobalPlugin
+import keyboardHandler
 from scriptHandler import script
 import gui
 from gui import message
@@ -96,6 +98,7 @@ class GlobalPlugin(NVDA_GlobalPlugin):
 		# should be recording, which a reconnection then starts again.
 		self._connected = False
 		self._recordingWanted = False
+		self._viewerMenuOpening = False
 
 		store.set_folder(self.settings.text_files_destination)
 		session.apply_settings(self.settings)
@@ -722,13 +725,24 @@ class GlobalPlugin(NVDA_GlobalPlugin):
 		for label, action in self._viewer_menu(viewer):
 			actions[menu.Append(wx.ID_ANY, label).GetId()] = action
 		gui.mainFrame.prePopup()
+		self._viewerMenuOpening = True
 		try:
 			action = actions.get(gui.mainFrame.GetPopupMenuSelectionFromUser(menu))
+			self._viewerMenuOpening = False
 			if action:
 				action()
 		finally:
+			self._viewerMenuOpening = False
 			gui.mainFrame.postPopup()
 			menu.Destroy()
+
+	def event_gainFocus(self, obj, nextHandler):
+		nextHandler()
+		if self._viewerMenuOpening and obj.role == controlTypes.Role.POPUPMENU:
+			self._viewerMenuOpening = False
+			# Windows chooses no item of a menu a script opens; a context menu opened
+			# from the keyboard starts on its first.
+			keyboardHandler.KeyboardInputGesture.fromName("downArrow").send()
 
 	def _viewer_name(self, viewer):
 		return viewers.custom_name(viewer.key) or viewer.name

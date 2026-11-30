@@ -787,9 +787,11 @@ def scenario_viewers(run, language="en"):
 	press("escape")
 	time.sleep(1)
 
+	# Renamed, Alice's menu has Restore the original name second.
 	viewer_menu(run, "control+shift+home", r"^Alice: hello  ", "Alice for the link", menu)
-	press("down")
-	time.sleep(0.3)
+	for _item in range(2):
+		press("down")
+		time.sleep(0.3)
 	run.press_and_hear("down", f"^{menu['copy']}", "Copy the profile link")
 	run.press_and_hear("enter", f"^{menu['copied']}$", "the link is copied")
 	copied = clipboard_text()
@@ -801,6 +803,7 @@ def scenario_viewers(run, language="en"):
 		for _item in range(3):
 			press("down")
 			time.sleep(0.3)
+		run.press_and_hear("down", f"^{menu['open']}", "Open in browser")
 		press("enter")
 		started = time.monotonic()
 		while browsers() <= before and time.monotonic() - started < 20:

@@ -12,6 +12,7 @@ This add-on connects to TikTok live streams and extracts information in real tim
 * Top Gifters leaderboard: ranks users from most active to least active based on diamonds sent.
 * Top Likers leaderboard: ranks users based on their total likes during the stream.
 * Record live streams as video or audio files, saved by default in the `Videos\TikTok live` folder.
+* A menu for each viewer with the following options: Rename, Ignore, Copy profile link, and Open in browser.
 
 ---
 

@@ -25,7 +25,19 @@ user32 = ctypes.WinDLL("user32", use_last_error=True)
 INPUT_KEYBOARD = 1
 KEYEVENTF_EXTENDEDKEY = 0x0001
 KEYEVENTF_KEYUP = 0x0002
-EXTENDED = {"insert", "home", "end", "up", "down", "left", "right", "delete", "pageup", "pagedown"}
+EXTENDED = {
+	"insert",
+	"home",
+	"end",
+	"up",
+	"down",
+	"left",
+	"right",
+	"delete",
+	"pageup",
+	"pagedown",
+	"applications",
+}
 VK = {
 	"nvda": 0x2D,
 	"insert": 0x2D,
@@ -42,6 +54,8 @@ VK = {
 	"enter": 0x0D,
 	"escape": 0x1B,
 	"space": 0x20,
+	"applications": 0x5D,
+	"f10": 0x79,
 }
 
 
@@ -482,10 +496,33 @@ user32.MonitorFromWindow.argtypes = [wintypes.HWND, wintypes.DWORD]
 user32.GetMonitorInfoW.argtypes = [wintypes.HANDLE, ctypes.POINTER(MONITORINFO)]
 
 
+user32.IsWindowVisible.argtypes = [wintypes.HWND]
+user32.GetClassNameW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
+WNDENUMPROC = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+
+
 def offset_from_centre(title):
 	"""How far the middle of the window titled ``title`` is from the middle of its
 	screen's work area, (x, y) in pixels; None when there is no such window."""
-	hwnd = user32.FindWindowW(None, title)
+	return window_offset(user32.FindWindowW(None, title))
+
+
+def open_menu():
+	"""The menu open now: a visible window of Windows' menu class."""
+	found = []
+
+	def visit(hwnd, _param):
+		name = ctypes.create_unicode_buffer(64)
+		user32.GetClassNameW(hwnd, name, 64)
+		if name.value == "#32768" and user32.IsWindowVisible(hwnd):
+			found.append(hwnd)
+		return True
+
+	user32.EnumWindows(WNDENUMPROC(visit), 0)
+	return found[0] if found else None
+
+
+def window_offset(hwnd):
 	if not hwnd:
 		return None
 	window = wintypes.RECT()
@@ -499,8 +536,17 @@ def offset_from_centre(title):
 	)
 
 
-def check_centred(run, title, name):
+def check_centred(run, title, name, timeout=0):
+	started = time.monotonic()
 	offset = offset_from_centre(title)
+	while offset is None and time.monotonic() - started < timeout:
+		time.sleep(0.2)
+		offset = offset_from_centre(title)
+	run.check(name, offset is not None and max(map(abs, offset)) <= 40, f"{offset} from the middle")
+
+
+def check_menu_centred(run, name):
+	offset = window_offset(open_menu())
 	run.check(name, offset is not None and max(map(abs, offset)) <= 40, f"{offset} from the middle")
 
 
@@ -677,11 +723,11 @@ def stamp(line):
 	return line.rsplit("  ", 1)[-1]
 
 
-def viewer_menu(run, line_combo, line_pattern, who, menu=None):
+def viewer_menu(run, line_combo, line_pattern, who, menu=None, key="applications"):
 	"""Go to a line and open its viewer menu, on Rename."""
 	run.press_and_hear(line_combo, line_pattern, f"{who}'s line")
 	rename = (menu or {}).get("rename", r"Rename\.\.\.")
-	return run.press_and_hear("nvda+shift+control+m", rename, f"{who}'s menu opens on Rename")
+	return run.press_and_hear(key, rename, f"{who}'s menu opens on Rename ({key})")
 
 
 def config_file(run, name):
@@ -701,6 +747,7 @@ VIEWER_SAYS = {
 		"copy": r"Copy profile link",
 		"open": r"Open in browser",
 		"rename dialog": r"Rename viewer",
+		"rename title": "Rename viewer",
 		"new name": r"New name for Alice \(@alice\)",
 		"saved": r"Name saved",
 		"question": r"Ignore {name} only in this live or always\?",
@@ -720,6 +767,7 @@ VIEWER_SAYS = {
 		"copy": r"Копиране на линка към профила",
 		"open": r"Отваряне в браузър",
 		"rename dialog": r"Преименуване на зрител",
+		"rename title": "Преименуване на зрител",
 		"new name": r"Ново име за Alice \(@alice\)",
 		"saved": r"Името е запазено",
 		"question": r"Да се игнорира ли {name} само в този лайф или винаги\?",
@@ -735,11 +783,15 @@ VIEWER_SAYS = {
 
 
 def scenario_viewers(run, language="en"):
-	"""The viewer menu (NVDA+Shift+Control+M) in real NVDA on a replayed live:
-	its items, renaming, ignoring in this live and always, the profile link copied
-	and opened, a line about nobody, and the settings page of those ignored always
-	(the browser and the settings page in English only)."""
+	"""The viewer menu (Applications or Shift+F10 after a navigation key) in real
+	NVDA on a replayed live: its items, renaming, ignoring in this live and always,
+	the profile link copied and opened, a line about nobody, Applications after
+	another key, the settings page of those ignored always, and every window in
+	the middle of the screen (the browser, the settings and the question about
+	clearing the files in English only)."""
 	says, menu = SAYS[language], VIEWER_SAYS[language]
+	# A browser an earlier run left open would be in the foreground.
+	subprocess.run(["taskkill", "/IM", "msedge.exe", "/F"], capture_output=True)
 	if not run.wait_for_nvda():
 		return
 	run.press_and_hear("nvda+control+shift+t", f"^{says['on']}$", "switching on")
@@ -747,12 +799,14 @@ def scenario_viewers(run, language="en"):
 	time.sleep(3)
 
 	viewer_menu(run, "control+shift+home", r"^Alice: hello  ", "Alice", menu)
+	check_menu_centred(run, "the menu in the middle of the screen")
 	run.press_and_hear("down", f"^{menu['ignore']}", "then Ignore")
 	run.press_and_hear("down", f"^{menu['copy']}", "then Copy the profile link")
 	run.press_and_hear("down", f"^{menu['open']}", "then Open in browser")
 	run.press_and_hear("down", f"^{menu['rename']}", "and round to Rename")
 	run.press_and_hear("enter", menu["rename dialog"], "the rename dialog")
 	run.hear(menu["new name"], "the field names Alice", timeout=3)
+	check_centred(run, menu["rename title"], "the rename dialog in the middle of the screen")
 	time.sleep(0.5)
 	press("control+a")
 	type_text("Sister")
@@ -770,12 +824,13 @@ def scenario_viewers(run, language="en"):
 	run.press_and_hear("down", f"^{menu['ignore']}", "Bob's Ignore")
 	run.press_and_hear("enter", menu["question"].format(name="Bob"), "the question for Bob")
 	run.hear(menu["only live"], "on Only in this live", timeout=3)
+	check_centred(run, "TikTok Live Reader", "the question in the middle of the screen")
 	ignored_at = now()
 	run.press_and_hear("enter", f"^{menu['ignored live']}$", "Bob ignored in this live")
 	time.sleep(2)
 	run.check("said after ignoring", True, repr(run.since_mark()))
 
-	viewer_menu(run, "control+shift+down", r"^Carol: hey  ", "Carol", menu)
+	viewer_menu(run, "control+shift+down", r"^Carol: hey  ", "Carol", menu, key="shift+f10")
 	run.press_and_hear("down", f"^{menu['ignore']}", "Carol's Ignore")
 	run.press_and_hear("enter", menu["question"].format(name="Carol"), "the question for Carol")
 	run.press_and_hear("tab", f"^{menu['always']}", "the Always button")
@@ -813,11 +868,26 @@ def scenario_viewers(run, language="en"):
 		subprocess.run(["taskkill", "/IM", "msedge.exe", "/F"], capture_output=True)
 		time.sleep(2)
 
+	run.press_and_hear("control+shift+home", r"^Alice: hello  ", "Alice's line before another key")
+	press("nvda+t")
+	time.sleep(1)
+	run.mark = len(run.log.speech())
+	press("applications")
+	time.sleep(2)
+	heard = run.since_mark()
+	run.check(
+		"after another key Applications opens the program's menu",
+		bool(heard) and not any(re.search(menu["rename"], text) for text in heard),
+		repr(heard),
+	)
+	press("escape")
+	time.sleep(1)
+
 	for _file in range(7):
 		press("control+shift+right")
 		time.sleep(0.3)
 	run.press_and_hear("control+shift+home", f"^{menu['stats line']}", "a line of the stats")
-	run.press_and_hear("nvda+shift+control+m", f"^{menu['nobody']}$", "a line about nobody")
+	run.press_and_hear("applications", f"^{menu['nobody']}$", "a line about nobody")
 	for _file in range(7):
 		press("control+shift+left")
 		time.sleep(0.3)
@@ -841,12 +911,32 @@ def scenario_viewers(run, language="en"):
 	carol_late = [line for line in comments if line.startswith("Carol:") and stamp(line) > always_at]
 	run.check("nothing of Bob after he was ignored", not bob_late, repr(bob_late[:5]))
 	run.check("nothing of Carol after she was ignored", not carol_late, repr(carol_late[:5]))
+	if language == "en":
+		run.press_and_hear("nvda+control+shift+r", r"Are you sure", "the question about clearing the files")
+		check_centred(run, "TikTok Live Reader", "that question in the middle of the screen")
+		press("escape")
+		time.sleep(1)
 	run.press_and_hear("nvda+control+shift+t", f"^{says['off']}$", "switching off")
 
 	if language == "en" and open_dialog(run, "the settings"):
+		check_centred(run, "TikTok Live Reader Settings", "the settings in the middle of the screen")
+		tab_to(run, r"^Browse\.\.\.\s+button", "the text files' Browse button", limit=2)
+		press("space")
+		time.sleep(1.5)
+		check_centred(run, "Select text files destination", "its folder dialog in the middle", timeout=8)
+		time.sleep(1.5)
+		press("escape")
+		time.sleep(1)
 		for _page in range(4):
 			press("control+tab")
 			time.sleep(0.3)
+		tab_to(run, r"^Browse\.\.\.\s+button", "the recordings' Browse button", limit=3)
+		press("space")
+		time.sleep(1.5)
+		check_centred(run, "Select recordings folder", "its folder dialog in the middle", timeout=8)
+		time.sleep(1.5)
+		press("escape")
+		time.sleep(1)
 		run.press_and_hear("control+tab", r"^Profiles\s+list", "the page of the viewers ignored")
 		run.hear(r"Carol \(@carol\)", "Carol in the list", timeout=3)
 		run.press_and_hear("tab", r"^Remove\s+button", "the Remove button")
@@ -879,7 +969,7 @@ def scenario_viewers_live(run):
 	time.sleep(45)
 
 	said = run.press_and_hear("control+shift+end", r"\((\d+) of \1\)$", "the last comment")
-	run.press_and_hear("nvda+shift+control+m", r"Rename\.\.\.", "the menu opens")
+	run.press_and_hear("applications", r"Rename\.\.\.", "the menu opens")
 	run.press_and_hear("enter", r"Rename viewer", "the rename dialog")
 	time.sleep(0.5)
 	press("control+a")
@@ -888,7 +978,7 @@ def scenario_viewers_live(run):
 	run.press_and_hear("enter", r"^Name saved$", "the name saved")
 	time.sleep(1)
 	other = run.press_and_hear("control+shift+up", r"\(\d+ of \d+\)$", "the comment before")
-	run.press_and_hear("nvda+shift+control+m", r"Rename\.\.\.", "its menu")
+	run.press_and_hear("applications", r"Rename\.\.\.", "its menu")
 	ignored = None
 	for _item in range(3):
 		item = run.press_and_hear("down", r".", "next item")
@@ -902,7 +992,7 @@ def scenario_viewers_live(run):
 			break
 	time.sleep(1)
 	run.press_and_hear("control+shift+end", r"\(\d+ of \d+\)$", "the last comment again")
-	run.press_and_hear("nvda+shift+control+m", r"Rename\.\.\.", "the menu again")
+	run.press_and_hear("applications", r"Rename\.\.\.", "the menu again")
 	for _item in range(3):
 		item = run.press_and_hear("down", r".", "next item")
 		if item and item.startswith("Copy profile link"):

@@ -29,6 +29,8 @@ spoken = []
 dialogs = []
 clipboard = []
 keys_sent = []
+# What the add-on registered with inputCore.decide_executeGesture.
+deciders = []
 # (level, message) of everything the add-on logged.
 logged = []
 
@@ -103,6 +105,9 @@ class _MessageDialog:
 	def Show(self):
 		dialogs.append(self)
 
+	def ShowModal(self):
+		dialogs.append(self)
+
 	def press(self, buttonId):
 		for button in self.buttons:
 			if button.id == buttonId and button.callback:
@@ -127,7 +132,13 @@ class _Log:
 def _install_nvda_stand_ins():
 	_module("addonHandler", initTranslation=_initTranslation)
 	_module("globalPluginHandler", GlobalPlugin=_GlobalPlugin)
-	_module("scriptHandler", script=_script)
+	_module("scriptHandler", script=_script, findScript=lambda gesture: None)
+	_module(
+		"inputCore",
+		decide_executeGesture=types.SimpleNamespace(
+			register=deciders.append, unregister=lambda handler: deciders.remove(handler)
+		),
+	)
 	_module("ui", message=spoken.append)
 	_module("api", copyToClip=lambda text, notify=False: clipboard.append(text) or True)
 	_module("controlTypes", Role=types.SimpleNamespace(POPUPMENU="popupmenu"))

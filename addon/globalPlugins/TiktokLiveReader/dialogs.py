@@ -9,7 +9,7 @@ import ui
 import wx
 from logHandler import log
 
-from . import announcer, settings
+from . import announcer, popup, settings
 from .i18n import _
 
 USER_NAME = re.compile(r"^[a-zA-Z0-9_\.\-]+$")
@@ -272,6 +272,7 @@ class SettingsDialog(wx.Dialog):
 			defaultPath=folder,
 			style=wx.DD_DEFAULT_STYLE | wx.DD_DIR_MUST_EXIST,
 		) as chooser:
+			popup.centre_when_shown(title, popup.screen_centre(self.GetHandle()))
 			if chooser.ShowModal() == wx.ID_OK:
 				field.SetValue(chooser.GetPath())
 				field.SetFocus()

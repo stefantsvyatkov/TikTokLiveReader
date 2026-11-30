@@ -6,7 +6,7 @@ import unittest
 
 from . import feed as f
 from . import support
-from .test_plugin import PluginTest, make_plugin
+from .test_plugin import Gesture, PluginTest, make_plugin
 
 viewers = support.load("viewers")
 G = support.load("globalPlugin")
@@ -290,18 +290,71 @@ class TheMenu(PluginTest):
 
 	def on_line(self, *frames):
 		self.start(self.plugin, *frames, lines=len(frames))
-		self.plugin.script_nextItem(None)
+		self.navigate("script_nextItem")
 		support.spoken.clear()
+
+	def navigate(self, name):
+		"""A navigation key as NVDA gives it: the deciders see it first."""
+		self.key(getattr(self.plugin, name))
+		getattr(self.plugin, name)(None)
+
+	def key(self, found):
+		self.addCleanup(setattr, G.scriptHandler, "findScript", G.scriptHandler.findScript)
+		G.scriptHandler.findScript = lambda gesture: found
+		gesture = Gesture()
+		self.assertTrue(self.plugin._note_gesture(gesture))
+		return gesture
 
 	def menu(self):
 		self.shown.clear()
-		self.plugin.script_viewerMenu(None)
+		self.plugin.script_viewerMenu(self.key(self.plugin.script_viewerMenu))
 		self.assertEqual(len(self.shown), 1, support.spoken)
 		return {label: action for label, action in self.plugin._viewer_menu(self.shown[0])}
 
 	def test_the_gesture_is_there_while_on(self):
 		self.on_line(f.comment(alice, "hi"))
-		self.assertEqual(self.plugin.boundGestures["kb:NVDA+shift+control+m"], "viewerMenu")
+		for key in ("kb:applications", "kb:shift+f10"):
+			self.assertEqual(self.plugin.boundGestures[key], "viewerMenu")
+		self.assertNotIn("kb:NVDA+shift+control+m", self.plugin.boundGestures)
+
+	def test_the_keys_open_it_only_after_navigation(self):
+		self.on_line(f.comment(alice, "hi"))
+		self.key(None)
+		gesture = self.key(self.plugin.script_viewerMenu)
+		self.plugin.script_viewerMenu(gesture)
+		self.assertTrue(gesture.sent)
+		self.assertEqual(self.shown, [])
+		self.navigate("script_firstItem")
+		gesture = self.key(self.plugin.script_viewerMenu)
+		self.plugin.script_viewerMenu(gesture)
+		self.assertFalse(gesture.sent)
+		self.assertEqual(len(self.shown), 1)
+		self.key(self.plugin.script_toggleAutoSpeak)
+		gesture = self.key(self.plugin.script_viewerMenu)
+		self.plugin.script_viewerMenu(gesture)
+		self.assertTrue(gesture.sent)
+
+	def test_shift_alone_changes_nothing(self):
+		# Shift+F10 comes after Shift pressed alone, a gesture of its own.
+		self.on_line(f.comment(alice, "hi"))
+		shift = Gesture()
+		shift.isModifier = True
+		self.addCleanup(setattr, G.scriptHandler, "findScript", G.scriptHandler.findScript)
+		G.scriptHandler.findScript = lambda gesture: None
+		self.plugin._note_gesture(shift)
+		self.assertEqual(len(self.menu()), 4)
+
+	def test_keys_in_the_menu_and_its_dialogs_keep_it(self):
+		self.on_line(f.comment(alice, "hi"))
+		self.plugin._viewerMenuBusy = True
+		self.key(None)
+		self.plugin._viewerMenuBusy = False
+		self.assertEqual(len(self.menu()), 4)
+
+	def test_the_decider_goes_when_nvda_closes(self):
+		self.assertIn(self.plugin._note_gesture, support.deciders)
+		self.plugin.terminate()
+		self.assertNotIn(self.plugin._note_gesture, support.deciders)
 
 	def test_its_items_in_order(self):
 		self.on_line(f.comment(alice, "hi"))
@@ -312,10 +365,10 @@ class TheMenu(PluginTest):
 	def test_a_line_about_nobody(self):
 		self.on_line(f.comment(alice, "hi"))
 		while G.FILES[self.plugin.currentFileIndex][1] != "stats.txt":
-			self.plugin.script_nextFile(None)
-		self.plugin.script_firstItem(None)
+			self.navigate("script_nextFile")
+		self.navigate("script_firstItem")
 		support.spoken.clear()
-		self.plugin.script_viewerMenu(None)
+		self.plugin.script_viewerMenu(self.key(self.plugin.script_viewerMenu))
 		self.assertEqual(support.spoken, ["No viewer found for this line"])
 		self.assertEqual(self.shown, [])
 

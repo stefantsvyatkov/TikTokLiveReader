@@ -90,6 +90,22 @@ instead of 85 and leave no event loop unclosed.
   stayed `status` 2 with the address still 404 until TikTok ended it at
   04:26:36 (ControlMessage STREAM_ENDED). The video, one file, holds
   01:50:21 to 04:21:33 whole (2:31:12).
+- F48 Fixed on 2026-11-30, found by the sandbox before the viewer menu was
+  published: opened with Applications while another program (Edge, which
+  started by itself after updating) was in the foreground, the menu showed but
+  NVDA had not the foreground, so the keyboard stayed with Edge (Down arrows
+  and Enter went there, and further menus opened inside the first, which
+  returned only when NVDA closed, with wx's "m_menuDepth > 0" assertion).
+  Opened with NVDA+Shift+Control+M it worked, and Applications too after that:
+  Windows lets a process take the foreground after input of its own, and
+  NVDA without UIAccess (portable, as in the sandbox) gets that from the Shift
+  and Control it lets through, while it keeps Applications whole. The plugin
+  now joins the input of the foreground window's thread for the moment it
+  takes the foreground (`popup.bring_to_front`, `AttachThreadInput`); then the
+  menu opened with Applications first had the foreground and said "Rename...
+  r". The same runs found Shift+F10 losing the menu: Shift pressed alone is a
+  gesture of its own (it pauses speech), which the decider took for another
+  key; modifiers alone are left out now.
 - F47 Fixed on 2026-11-29, at the user's poll after that live: the six tries of
   F45 gave up after a minute, so a stream TikTok served again later while the
   room went on would not have been recorded. FFmpeg is now started again every

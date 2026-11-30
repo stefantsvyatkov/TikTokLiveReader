@@ -6,6 +6,7 @@ from . import (
 	dialogs,
 	ffmpeg_setup,
 	pipeline,
+	popup,
 	positions,
 	recorder,
 	session,
@@ -17,7 +18,9 @@ from .i18n import _
 import api
 import controlTypes
 from globalPluginHandler import GlobalPlugin as NVDA_GlobalPlugin
+import inputCore
 import keyboardHandler
+import scriptHandler
 from scriptHandler import script
 import gui
 from gui import message
@@ -51,8 +54,12 @@ NAV_GESTURES = {
 	"kb:NVDA+control+shift+r": "clearTextFiles",
 	"kb:NVDA+control+shift+v": "reportViewers",
 	"kb:NVDA+shift+control+p": "togglePlaySounds",
-	"kb:NVDA+shift+control+m": "viewerMenu",
+	"kb:applications": "viewerMenu",
+	"kb:shift+f10": "viewerMenu",
 }
+# After these the keys of the viewer menu open it; after any other key, the
+# program's own context menu (the user's choice, 2026-11-30).
+NAVIGATION_SCRIPTS = {"nextItem", "prevItem", "firstItem", "lastItem", "prevFile", "nextFile"}
 
 
 TRACKED_KEYS = {"comments", "events", "followers", "gifts", "likes", "visitors", "shares", "requests"}
@@ -99,6 +106,11 @@ class GlobalPlugin(NVDA_GlobalPlugin):
 		self._connected = False
 		self._recordingWanted = False
 		self._viewerMenuOpening = False
+		# The last key was one of the navigation's, or went to the viewer menu and
+		# its dialogs (``_viewerMenuBusy``).
+		self._onLine = False
+		self._viewerMenuBusy = False
+		inputCore.decide_executeGesture.register(self._note_gesture)
 
 		store.set_folder(self.settings.text_files_destination)
 		session.apply_settings(self.settings)
@@ -247,6 +259,7 @@ class GlobalPlugin(NVDA_GlobalPlugin):
 			return
 
 		self.active = not self.active
+		self._onLine = False
 		if self.active:
 			self._bind_nav()
 			if self.settings.clear_on_start:
@@ -686,7 +699,8 @@ class GlobalPlugin(NVDA_GlobalPlugin):
 	# Translators: Describes the command opening the menu of the viewer the current line is about.
 	@script(description=_("Show the menu of the viewer on the current line"))
 	def script_viewerMenu(self, gesture):
-		if not self.active:
+		if not (self.active and self._onLine):
+			gesture.send()
 			return
 		items = self._load_items()
 		if not items:
@@ -719,20 +733,40 @@ class GlobalPlugin(NVDA_GlobalPlugin):
 			items.append((_("Open in &browser"), lambda: self._open_profile(viewer)))
 		return items
 
+	def _note_gesture(self, gesture):
+		"""Whether the viewer menu's keys open it: after the navigation's. Shift,
+		Control and Alt pressed alone come as gestures of their own (Shift pauses
+		speech) and change nothing: Shift+F10 starts with one."""
+		if not (self._viewerMenuBusy or getattr(gesture, "isModifier", False)):
+			found = scriptHandler.findScript(gesture)
+			name = getattr(found, "__name__", "")[len("script_") :]
+			if getattr(found, "__self__", None) is not self:
+				self._onLine = False
+			elif name in NAVIGATION_SCRIPTS:
+				self._onLine = True
+			elif name != "viewerMenu":
+				self._onLine = False
+		return True
+
 	def _show_viewer_menu(self, viewer):
 		menu = wx.Menu()
 		actions = {}
 		for label, action in self._viewer_menu(viewer):
 			actions[menu.Append(wx.ID_ANY, label).GetId()] = action
+		centre = popup.screen_centre()
 		gui.mainFrame.prePopup()
-		self._viewerMenuOpening = True
+		popup.bring_to_front(gui.mainFrame.GetHandle())
+		self._viewerMenuBusy = self._viewerMenuOpening = True
 		try:
-			action = actions.get(gui.mainFrame.GetPopupMenuSelectionFromUser(menu))
+			# Opened at the middle of the screen, then moved to have its middle there.
+			popup.centre_menu_when_shown(centre)
+			at = gui.mainFrame.ScreenToClient(wx.Point(*centre))
+			action = actions.get(gui.mainFrame.GetPopupMenuSelectionFromUser(menu, at))
 			self._viewerMenuOpening = False
 			if action:
 				action()
 		finally:
-			self._viewerMenuOpening = False
+			self._viewerMenuBusy = self._viewerMenuOpening = False
 			gui.mainFrame.postPopup()
 			menu.Destroy()
 
@@ -815,7 +849,8 @@ class GlobalPlugin(NVDA_GlobalPlugin):
 			message.DialogType.STANDARD,
 			buttons=buttons,
 		)
-		dialog.Show()
+		# Modal, so that the viewer menu's keys still open it after the answer.
+		dialog.ShowModal()
 
 	def _stop_ignoring(self, viewer):
 		viewers.stop_ignoring(viewer)
@@ -834,6 +869,7 @@ class GlobalPlugin(NVDA_GlobalPlugin):
 			log.warning("TikTok Live Reader: opening a profile in the browser", exc_info=True)
 
 	def terminate(self):
+		inputCore.decide_executeGesture.unregister(self._note_gesture)
 		try:
 			self.recording.stop()
 			session.disconnect()

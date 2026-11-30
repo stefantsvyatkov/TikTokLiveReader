@@ -252,15 +252,22 @@ NVDA versions, no crash.
 
 `viewers` (`-Recording viewers.jsonl`, `tools/make_fixtures.py`: Alice, Bob
 and Carol commenting in turn for two and a half minutes) opens the menu with
-NVDA+shift+control+m on their lines and checks its items in order, renaming
+Applications (Carol's with Shift+F10) right after a navigation key on their
+lines and checks its items in order, renaming
 (the dialog, "Name saved", Restore original name offered after), ignoring
 Bob in this live and Carol always (the question, its buttons), Stop ignoring,
 the profile link on the clipboard, the browser opening (Edge, closed after),
-a stats line about nobody; then that the files have Alice's later comments
-under her new name and nothing of Bob or Carol after they were ignored, and
-on the settings page "Ignored viewers" that Carol is listed and Remove takes
-her out on OK. `viewers-bg` does the same in Bulgarian, without the browser
-and the settings page. `viewers-live` (`-Recording ""`, the live's user in
+a stats line about nobody, Applications after NVDA+t opening the program's own
+menu; then that the files have Alice's later comments under her new name and
+nothing of Bob or Carol after they were ignored, and on the settings page
+"Ignored viewers" that Carol is listed ("Profiles" list) and Remove leaves "No
+viewers in the list" and takes her out on OK. Every window is measured within
+40 px of the middle of the screen: the menu (the visible `#32768` window), the
+rename dialog, the question, the question about clearing the files, the
+settings and both folder dialogs (Browse...). `viewers-bg` does the same in
+Bulgarian, without the browser, the settings and the clearing question.
+Before it starts it closes Edge: the sandbox's Edge opened by itself after
+updating and stood in the foreground (F48). `viewers-live` (`-Recording ""`, the live's user in
 `artifacts\sandbox\fixtures\live-user.txt`) sets that user in the settings,
 renames the last comment's viewer and ignores the one before, copies a link,
 presses NVDA+t every 5 s for 90 s, and checks the files against
@@ -277,6 +284,16 @@ menu on the last comment, the name and the ignoring in the files, a link
 copied, NVDA answering 18 of 18 in at most 0.14 s, nothing in the log. After
 "Name saved" or "Ignored only in this live" NVDA says the window the focus goes
 back to (the desktop there).
+
+The same evening, with Applications and Shift+F10 in place of
+NVDA+Shift+Control+M and every window centred, runs found F48 (the menu
+without the foreground behind Edge; Shift alone taken for another key) and the
+folder dialogs 132 and 57 px off the middle (Windows places them; the plugin
+now moves them, and the menu, to the middle once shown). Then all ten
+scenarios passed on the three versions (777 steps; `viewers` 68 and
+`viewers-bg` 51 each; stress 22 of 22, median 0.13 s, 152-161 MB before and
+231-237 MB after), and `viewers-live` on wahanfx on all three (29-30 steps
+each, NVDA 18 of 18 in at most 0.14 s, nothing in the log).
 
 On the host (2026-11-30) the add-on's session, with tests/support for NVDA,
 ran twice on two real lives at once (angels_venus, wahanfx; 6 and 10 minutes,

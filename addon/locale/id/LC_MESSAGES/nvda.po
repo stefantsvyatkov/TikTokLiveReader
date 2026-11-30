@@ -482,15 +482,15 @@ msgid "Show the menu of the viewer on the current line"
 msgstr "Tampilkan menu penonton pada baris saat ini"
 
 #. Translators: Announced when the viewer menu is asked for on a line about no viewer the add-on knows.
-msgid "No viewer known for this line"
-msgstr "Tidak ada penonton yang dikenal untuk baris ini"
+msgid "No viewer found for this line"
+msgstr "Tidak ditemukan penonton untuk baris ini"
 
 #. Translators: Item of the viewer menu: gives the viewer a name of the host's choosing.
 msgid "&Rename..."
 msgstr "&Ganti nama..."
 
 #. Translators: Item of the viewer menu: the viewer is named again as on TikTok.
-msgid "Restore the &original name"
+msgid "Restore &original name"
 msgstr "&Kembalikan nama asli"
 
 #. Translators: Item of the viewer menu of a viewer whose events are ignored.
@@ -502,7 +502,7 @@ msgid "&Ignore..."
 msgstr "&Abaikan..."
 
 #. Translators: Item of the viewer menu: copies the link to the viewer's TikTok profile.
-msgid "&Copy the profile link"
+msgid "&Copy profile link"
 msgstr "&Salin tautan profil"
 
 #. Translators: Item of the viewer menu: opens the viewer's TikTok profile in the web browser.
@@ -530,8 +530,8 @@ msgid "Always ignored"
 msgstr "Selalu diabaikan"
 
 #. Translators: Announced when a viewer's events are ignored until this live ends.
-msgid "Ignored in this live"
-msgstr "Diabaikan di live ini"
+msgid "Ignored only in this live"
+msgstr "Diabaikan hanya di live ini"
 
 #. Translators: Button ignoring the viewer until the live ends.
 msgid "Only in this &live"
@@ -557,10 +557,14 @@ msgstr "Tautan profil disalin"
 msgid "Ignored viewers"
 msgstr "Penonton yang diabaikan"
 
-#. Translators: Label of the list of viewers ignored in every live.
-msgid "Viewers &always ignored"
-msgstr "Penonton yang &selalu diabaikan"
+#. Translators: Label of the list of viewers ignored in every live (their names and handles).
+msgid "&Profiles"
+msgstr "&Profil"
 
 #. Translators: Button that stops ignoring the viewer chosen in the list.
 msgid "&Remove"
 msgstr "&Hapus"
+
+#. Translators: The only line of the list of viewers ignored in every live when there are none.
+msgid "No viewers in the list"
+msgstr "Tidak ada penonton dalam daftar"

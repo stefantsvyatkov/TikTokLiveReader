@@ -263,11 +263,14 @@ all 84 recorded, its field of length 0); the room title.
    published (his polls that day). NVDA+Shift+Control+M (free in NVDA 2026.x:
    its own M gestures are NVDA+M, NVDA+Control+M, NVDA+Alt+M and the laptop
    NVDA+Shift+M), bound while the add-on is on, acts on the viewer of the line
-   navigation is on. The items, in his order: Rename..., Restore the original
-   name (only when renamed), Ignore... (Stop ignoring when ignored), Copy the
+   navigation is on. The items, in his order: Rename..., Restore original
+   name (only when renamed), Ignore... (Stop ignoring when ignored), Copy
    profile link, Open in browser (the last two only with a handle). The texts
-   are mine, English and Bulgarian, for him to review in strings.txt; the
-   Indonesian mine too.
+   were mine, English and Bulgarian (Indonesian mine too); he reviewed them the
+   same day in strings.txt (113-136) and chose the settings page's list label
+   "&Profiles" / "П&рофили" (no repeat of the page's name, which NVDA does not
+   say on Control+Tab) and, for an empty list (NVDA said "unknown"), the one
+   line "No viewers in the list" / "Няма зрители в списъка".
    - A viewer is TikTok's user id (their handle when there is none), so a
      rename survives their changing names and two viewers with one name stay
      apart. `viewers.py` keeps names, the viewers ignored always and those
@@ -275,7 +278,7 @@ all 84 recorded, its field of length 0); the room title.
      viewer each line is about in `tiktokLiveReader-lines.json` (written when a
      session ends, forgotten when the text files are cleared; at most 50000
      lines). Lines written before 2.0, or by another person's NVDA, are about
-     nobody the add-on knows: "No viewer known for this line".
+     nobody the add-on knows: "No viewer found for this line".
    - Renaming changes what is written and said from then on (his answer:
      "only in the new lines"); the top lists, rewritten every 10 s, name their
      viewers as they are now, and are kept by viewer instead of by name. An

@@ -695,10 +695,10 @@ def config_file(run, name):
 VIEWER_SAYS = {
 	"en": {
 		"rename": r"Rename\.\.\.",
-		"restore": r"Restore the original name",
+		"restore": r"Restore original name",
 		"ignore": r"Ignore\.\.\.",
 		"stop ignoring": r"Stop ignoring",
-		"copy": r"Copy the profile link",
+		"copy": r"Copy profile link",
 		"open": r"Open in browser",
 		"rename dialog": r"Rename viewer",
 		"new name": r"New name for Alice \(@alice\)",
@@ -706,11 +706,11 @@ VIEWER_SAYS = {
 		"question": r"Ignore {name} only in this live or always\?",
 		"only live": r"Only in this live\s+button",
 		"always": r"Always\s+button",
-		"ignored live": r"Ignored in this live",
+		"ignored live": r"Ignored only in this live",
 		"ignored always": r"Always ignored",
 		"copied": r"Profile link copied",
 		"stats line": r"Viewers: ",
-		"nobody": r"No viewer known for this line",
+		"nobody": r"No viewer found for this line",
 	},
 	"bg": {
 		"rename": r"Преименуване\.\.\.",
@@ -725,11 +725,11 @@ VIEWER_SAYS = {
 		"question": r"Да се игнорира ли {name} само в този лайф или винаги\?",
 		"only live": r"Само в този лайф\s+бутон",
 		"always": r"Винаги\s+бутон",
-		"ignored live": r"Игнориран в този лайф",
-		"ignored always": r"Игнориран винаги",
+		"ignored live": r"Игнориран само в този лайф",
+		"ignored always": r"Игнориран завинаги",
 		"copied": r"Линкът към профила е копиран",
 		"stats line": r"Зрители: ",
-		"nobody": r"Няма известен зрител за този ред",
+		"nobody": r"Не е намерен зрител за този ред",
 	},
 }
 
@@ -787,7 +787,7 @@ def scenario_viewers(run, language="en"):
 	press("escape")
 	time.sleep(1)
 
-	# Renamed, Alice's menu has Restore the original name second.
+	# Renamed, Alice's menu has Restore original name second.
 	viewer_menu(run, "control+shift+home", r"^Alice: hello  ", "Alice for the link", menu)
 	for _item in range(2):
 		press("down")
@@ -847,12 +847,10 @@ def scenario_viewers(run, language="en"):
 		for _page in range(4):
 			press("control+tab")
 			time.sleep(0.3)
-		run.press_and_hear(
-			"control+tab", r"^Viewers always ignored\s+list", "the page of the viewers ignored"
-		)
+		run.press_and_hear("control+tab", r"^Profiles\s+list", "the page of the viewers ignored")
 		run.hear(r"Carol \(@carol\)", "Carol in the list", timeout=3)
 		run.press_and_hear("tab", r"^Remove\s+button", "the Remove button")
-		run.press_and_hear("space", r"Viewers always ignored\s+list", "the focus back on the list")
+		run.press_and_hear("space", r"^No viewers in the list", "the list says it is empty")
 		press("enter")
 		time.sleep(1.5)
 		data = config_file(run, "tiktokLiveReader-viewers.json")
@@ -897,7 +895,7 @@ def scenario_viewers_live(run):
 		if item and item.startswith("Ignore"):
 			ignored = now()
 			run.press_and_hear("enter", r"only in this live or always\?", "the question")
-			run.press_and_hear("enter", r"^Ignored in this live$", "ignored in this live")
+			run.press_and_hear("enter", r"^Ignored only in this live$", "ignored in this live")
 			break
 		if item and item.startswith("Stop ignoring"):
 			press("escape")
@@ -907,7 +905,7 @@ def scenario_viewers_live(run):
 	run.press_and_hear("nvda+shift+control+m", r"Rename\.\.\.", "the menu again")
 	for _item in range(3):
 		item = run.press_and_hear("down", r".", "next item")
-		if item and item.startswith("Copy the profile link"):
+		if item and item.startswith("Copy profile link"):
 			run.press_and_hear("enter", r"^Profile link copied$", "the link copied")
 			break
 	copied = clipboard_text()

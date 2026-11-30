@@ -224,33 +224,38 @@ class SettingsDialog(wx.Dialog):
 	def _build_ignored(self, panel, ignored):
 		self._ignored = list(ignored)
 		sizer = wx.BoxSizer(wx.VERTICAL)
-		# Translators: Label of the list of viewers ignored in every live.
-		label = wx.StaticText(panel, label=_("Viewers &always ignored"))
-		self.ignored_list = wx.ListBox(
-			panel, choices=[viewer.label() for viewer in self._ignored], size=(400, 200)
-		)
-		if self._ignored:
-			self.ignored_list.SetSelection(0)
+		# Translators: Label of the list of viewers ignored in every live (their names and handles).
+		label = wx.StaticText(panel, label=_("&Profiles"))
+		self.ignored_list = wx.ListBox(panel, size=(400, 200))
 		# Translators: Button that stops ignoring the viewer chosen in the list.
 		self.remove_ignored = wx.Button(panel, label=_("&Remove"))
-		self.remove_ignored.Enable(bool(self._ignored))
 		self.remove_ignored.Bind(wx.EVT_BUTTON, self._on_remove_ignored)
+		self._fill_ignored()
 		sizer.Add(label, flag=wx.LEFT | wx.RIGHT | wx.TOP, border=5)
 		sizer.Add(self.ignored_list, 1, flag=wx.EXPAND | wx.ALL, border=5)
 		sizer.Add(self.remove_ignored, flag=wx.ALL, border=5)
 		panel.SetSizer(sizer)
 
+	def _fill_ignored(self, selection=0):
+		"""The viewers in the list, or a line saying there are none (an empty list
+		is "unknown" to NVDA)."""
+		if self._ignored:
+			self.ignored_list.Set([viewer.label() for viewer in self._ignored])
+			self.ignored_list.SetSelection(min(selection, len(self._ignored) - 1))
+		else:
+			# Translators: The only line of the list of viewers ignored in every live when there are none.
+			self.ignored_list.Set([_("No viewers in the list")])
+			self.ignored_list.SetSelection(0)
+		self.remove_ignored.Enable(bool(self._ignored))
+
 	def _on_remove_ignored(self, evt):
 		index = self.ignored_list.GetSelection()
-		if index == wx.NOT_FOUND:
+		if not self._ignored or index == wx.NOT_FOUND:
 			return
 		del self._ignored[index]
-		self.ignored_list.Delete(index)
-		if self._ignored:
-			self.ignored_list.SetSelection(min(index, len(self._ignored) - 1))
 		# The focus goes back to the list before the button can turn off under it.
 		self.ignored_list.SetFocus()
-		self.remove_ignored.Enable(bool(self._ignored))
+		self._fill_ignored(index)
 
 	def kept_ignored(self):
 		"""The keys of the viewers still to be ignored always."""

@@ -695,7 +695,7 @@ class GlobalPlugin(NVDA_GlobalPlugin):
 		viewer = viewers.for_line(items[self.index]) if 0 <= self.index < len(items) else None
 		if viewer is None:
 			# Translators: Announced when the viewer menu is asked for on a line about no viewer the add-on knows.
-			ui.message(_("No viewer known for this line"))
+			ui.message(_("No viewer found for this line"))
 			return
 		wx.CallAfter(self._show_viewer_menu, viewer)
 
@@ -705,7 +705,7 @@ class GlobalPlugin(NVDA_GlobalPlugin):
 		items = [(_("&Rename..."), lambda: self._rename_viewer(viewer))]
 		if viewers.custom_name(viewer.key):
 			# Translators: Item of the viewer menu: the viewer is named again as on TikTok.
-			items.append((_("Restore the &original name"), lambda: self._restore_viewer_name(viewer)))
+			items.append((_("Restore &original name"), lambda: self._restore_viewer_name(viewer)))
 		if viewers.ignored(viewer.key):
 			# Translators: Item of the viewer menu of a viewer whose events are ignored.
 			items.append((_("Stop &ignoring"), lambda: self._stop_ignoring(viewer)))
@@ -714,7 +714,7 @@ class GlobalPlugin(NVDA_GlobalPlugin):
 			items.append((_("&Ignore..."), lambda: self._ask_to_ignore(viewer)))
 		if viewer.handle:
 			# Translators: Item of the viewer menu: copies the link to the viewer's TikTok profile.
-			items.append((_("&Copy the profile link"), lambda: self._copy_profile_link(viewer)))
+			items.append((_("&Copy profile link"), lambda: self._copy_profile_link(viewer)))
 			# Translators: Item of the viewer menu: opens the viewer's TikTok profile in the web browser.
 			items.append((_("Open in &browser"), lambda: self._open_profile(viewer)))
 		return items
@@ -787,7 +787,7 @@ class GlobalPlugin(NVDA_GlobalPlugin):
 					ui.message(_("Always ignored"))
 				else:
 					# Translators: Announced when a viewer's events are ignored until this live ends.
-					ui.message(_("Ignored in this live"))
+					ui.message(_("Ignored only in this live"))
 
 			return callback
 

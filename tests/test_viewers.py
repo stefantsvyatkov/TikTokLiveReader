@@ -306,7 +306,7 @@ class TheMenu(PluginTest):
 	def test_its_items_in_order(self):
 		self.on_line(f.comment(alice, "hi"))
 		self.assertEqual(
-			list(self.menu()), ["&Rename...", "&Ignore...", "&Copy the profile link", "Open in &browser"]
+			list(self.menu()), ["&Rename...", "&Ignore...", "&Copy profile link", "Open in &browser"]
 		)
 
 	def test_a_line_about_nobody(self):
@@ -316,7 +316,7 @@ class TheMenu(PluginTest):
 		self.plugin.script_firstItem(None)
 		support.spoken.clear()
 		self.plugin.script_viewerMenu(None)
-		self.assertEqual(support.spoken, ["No viewer known for this line"])
+		self.assertEqual(support.spoken, ["No viewer found for this line"])
 		self.assertEqual(self.shown, [])
 
 	def test_renaming(self):
@@ -331,9 +331,9 @@ class TheMenu(PluginTest):
 			list(self.menu()),
 			[
 				"&Rename...",
-				"Restore the &original name",
+				"Restore &original name",
 				"&Ignore...",
-				"&Copy the profile link",
+				"&Copy profile link",
 				"Open in &browser",
 			],
 		)
@@ -355,14 +355,14 @@ class TheMenu(PluginTest):
 	def test_restoring_the_original_name(self):
 		viewers.rename(viewer(alice), "Sister")
 		self.on_line(f.comment(alice, "hi"))
-		self.menu()["Restore the &original name"]()
+		self.menu()["Restore &original name"]()
 		self.assertIsNone(viewers.custom_name(viewer(alice).key))
 		self.assertEqual(support.spoken, ["Original name restored"])
 
 	def test_ignoring_asks_for_how_long(self):
 		self.on_line(f.comment(alice, "hi"))
 		for button, always, said in (
-			("custom1", False, "Ignored in this live"),
+			("custom1", False, "Ignored only in this live"),
 			("custom2", True, "Always ignored"),
 		):
 			support.dialogs.clear()
@@ -387,7 +387,7 @@ class TheMenu(PluginTest):
 	def test_copying_the_profile_link(self):
 		self.on_line(f.comment(alice, "hi"))
 		support.clipboard.clear()
-		self.menu()["&Copy the profile link"]()
+		self.menu()["&Copy profile link"]()
 		self.assertEqual(support.clipboard, ["https://www.tiktok.com/@alice.tt"])
 		self.assertEqual(support.spoken, ["Profile link copied"])
 

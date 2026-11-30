@@ -478,15 +478,15 @@ msgid "Show the menu of the viewer on the current line"
 msgstr "Показва менюто на зрителя от текущия ред"
 
 #. Translators: Announced when the viewer menu is asked for on a line about no viewer the add-on knows.
-msgid "No viewer known for this line"
-msgstr "Няма известен зрител за този ред"
+msgid "No viewer found for this line"
+msgstr "Не е намерен зрител за този ред"
 
 #. Translators: Item of the viewer menu: gives the viewer a name of the host's choosing.
 msgid "&Rename..."
 msgstr "&Преименуване..."
 
 #. Translators: Item of the viewer menu: the viewer is named again as on TikTok.
-msgid "Restore the &original name"
+msgid "Restore &original name"
 msgstr "&Връщане на оригиналното име"
 
 #. Translators: Item of the viewer menu of a viewer whose events are ignored.
@@ -498,7 +498,7 @@ msgid "&Ignore..."
 msgstr "&Игнориране..."
 
 #. Translators: Item of the viewer menu: copies the link to the viewer's TikTok profile.
-msgid "&Copy the profile link"
+msgid "&Copy profile link"
 msgstr "&Копиране на линка към профила"
 
 #. Translators: Item of the viewer menu: opens the viewer's TikTok profile in the web browser.
@@ -519,15 +519,15 @@ msgstr "Името е запазено"
 
 #. Translators: Announced when a viewer is named again as on TikTok.
 msgid "Original name restored"
-msgstr "Оригиналното име е върнато"
+msgstr "Оригиналното име е възстановено"
 
 #. Translators: Announced when a viewer's events are ignored in every live from now on.
 msgid "Always ignored"
-msgstr "Игнориран винаги"
+msgstr "Игнориран завинаги"
 
 #. Translators: Announced when a viewer's events are ignored until this live ends.
-msgid "Ignored in this live"
-msgstr "Игнориран в този лайф"
+msgid "Ignored only in this live"
+msgstr "Игнориран само в този лайф"
 
 #. Translators: Button ignoring the viewer until the live ends.
 msgid "Only in this &live"
@@ -553,10 +553,14 @@ msgstr "Линкът към профила е копиран"
 msgid "Ignored viewers"
 msgstr "Игнорирани зрители"
 
-#. Translators: Label of the list of viewers ignored in every live.
-msgid "Viewers &always ignored"
-msgstr "Зрители, игнорирани &винаги"
+#. Translators: Label of the list of viewers ignored in every live (their names and handles).
+msgid "&Profiles"
+msgstr "П&рофили"
 
 #. Translators: Button that stops ignoring the viewer chosen in the list.
 msgid "&Remove"
 msgstr "&Премахване"
+
+#. Translators: The only line of the list of viewers ignored in every live when there are none.
+msgid "No viewers in the list"
+msgstr "Няма зрители в списъка"

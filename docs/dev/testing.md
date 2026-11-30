@@ -253,7 +253,7 @@ NVDA versions, no crash.
 `viewers` (`-Recording viewers.jsonl`, `tools/make_fixtures.py`: Alice, Bob
 and Carol commenting in turn for two and a half minutes) opens the menu with
 NVDA+shift+control+m on their lines and checks its items in order, renaming
-(the dialog, "Name saved", Restore the original name offered after), ignoring
+(the dialog, "Name saved", Restore original name offered after), ignoring
 Bob in this live and Carol always (the question, its buttons), Stop ignoring,
 the profile link on the clipboard, the browser opening (Edge, closed after),
 a stats line about nobody; then that the files have Alice's later comments
@@ -275,7 +275,7 @@ s, NVDA's memory 152-162 MB before and 225-241 MB after), and `viewers-live`
 on real lives (wahanfx on 2026.3, angels_venus on 2026.1.1 and 2026.2): the
 menu on the last comment, the name and the ignoring in the files, a link
 copied, NVDA answering 18 of 18 in at most 0.14 s, nothing in the log. After
-"Name saved" or "Ignored in this live" NVDA says the window the focus goes
+"Name saved" or "Ignored only in this live" NVDA says the window the focus goes
 back to (the desktop there).
 
 On the host (2026-11-30) the add-on's session, with tests/support for NVDA,

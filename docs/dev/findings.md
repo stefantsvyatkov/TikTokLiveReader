@@ -90,6 +90,16 @@ instead of 85 and leave no event loop unclosed.
   stayed `status` 2 with the address still 404 until TikTok ended it at
   04:26:36 (ControlMessage STREAM_ENDED). The video, one file, holds
   01:50:21 to 04:21:33 whole (2:31:12).
+- F49 Fixed on 2026-12-03, at the user's poll after the Windows sessions'
+  check of menus for cut speech: opening the viewer menu, NVDA began
+  "Context menu" (in Bulgarian "Context меню", the name being Windows')
+  and the first item, chosen by the Down the plugin sends, cut it 6-33 ms
+  later: 48 of 48 openings in the sandbox runs of 2026-11-30, with
+  Applications and Shift+F10, on all three NVDA versions and in both
+  languages. The user chose to hear only the first item, as with Windows'
+  menus opened by a letter (BST Radio's choice too): the menu's own focus is
+  no longer passed on to NVDA (`event_gainFocus` returns without
+  `nextHandler`), so only "Rename... r" is said.
 - F48 Fixed on 2026-11-30, found by the sandbox before the viewer menu was
   published: opened with Applications while another program (Edge, which
   started by itself after updating) was in the foreground, the menu showed but

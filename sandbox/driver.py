@@ -727,7 +727,11 @@ def viewer_menu(run, line_combo, line_pattern, who, menu=None, key="applications
 	"""Go to a line and open its viewer menu, on Rename."""
 	run.press_and_hear(line_combo, line_pattern, f"{who}'s line")
 	rename = (menu or {}).get("rename", r"Rename\.\.\.")
-	return run.press_and_hear(key, rename, f"{who}'s menu opens on Rename ({key})")
+	said = run.press_and_hear(key, rename, f"{who}'s menu opens on Rename ({key})")
+	# Nothing before the first item, which would cut it (F49).
+	first = run.since_mark()[:1]
+	run.check(f"{who}'s menu says Rename first", bool(said) and first == [said], repr(first))
+	return said
 
 
 def config_file(run, name):

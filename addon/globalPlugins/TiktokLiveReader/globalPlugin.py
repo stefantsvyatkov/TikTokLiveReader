@@ -771,12 +771,14 @@ class GlobalPlugin(NVDA_GlobalPlugin):
 			menu.Destroy()
 
 	def event_gainFocus(self, obj, nextHandler):
-		nextHandler()
 		if self._viewerMenuOpening and obj.role == controlTypes.Role.POPUPMENU:
 			self._viewerMenuOpening = False
 			# Windows chooses no item of a menu a script opens; a context menu opened
-			# from the keyboard starts on its first.
+			# from the keyboard starts on its first. The menu itself is not said: its
+			# first item would cut "Context menu" (F49).
 			keyboardHandler.KeyboardInputGesture.fromName("downArrow").send()
+			return
+		nextHandler()
 
 	def _viewer_name(self, viewer):
 		return viewers.custom_name(viewer.key) or viewer.name

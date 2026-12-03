@@ -22,8 +22,8 @@ like the real client in 1.8, switching the add-on off does not end it (F1).
 - `test_feed.py` - the feed decodes like a live connection.
 - `test_plugin.py` - the scripts: on/off, navigation, positions, clearing,
   toggles, archiving, settings file.
-- `test_pipeline.py` - behaviour to keep.
-- (`test_known_issues.py` pinned 1.8's wrong behaviour, one test per
+- `test_pipeline.py` - behavior to keep.
+- (`test_known_issues.py` pinned 1.8's wrong behavior, one test per
   finding; each fix moved its test, with the right expectation, to
   `test_pipeline.py` or `test_plugin.py`, and the file is gone.)
 - `test_vendor.py` - `vendor.py` keeps the bundled libraries private (a small
@@ -114,7 +114,7 @@ is typed as Unicode characters: the sandbox takes the host's keyboard layout
 the previous run (the tray, after a settings run). NVDA 2026.1.1 logs an
 error for every character typed that way (its language is None; fixed in
 2026.2); the driver leaves that error out of "no errors in NVDA's log". Adapted from BST Radio's sandbox: one persistent sandbox,
-started minimised without taking the focus; `artifacts\sandbox` is mapped
+started minimized without taking the focus; `artifacts\sandbox` is mapped
 read-only as `C:\Stage`, `artifacts\sandbox-runs` writable as `C:\Runs`; the
 agent writes a heartbeat and takes requests from `request.txt`. Each call
 removes the earlier calls' run folders, so only the latest results stay. Changing
@@ -286,7 +286,7 @@ copied, NVDA answering 18 of 18 in at most 0.14 s, nothing in the log. After
 back to (the desktop there).
 
 The same evening, with Applications and Shift+F10 in place of
-NVDA+Shift+Control+M and every window centred, runs found F48 (the menu
+NVDA+Shift+Control+M and every window centered, runs found F48 (the menu
 without the foreground behind Edge; Shift alone taken for another key) and the
 folder dialogs 132 and 57 px off the middle (Windows places them; the plugin
 now moves them, and the menu, to the middle once shown). Then all ten
@@ -312,6 +312,6 @@ and not (`tools/snapshot_addon.py`, `compare_snapshots.py`).
 ## Building
 
 `scons` with `artifacts/tools/build-venv/Scripts` first in PATH. It rebuilds
-the package only when code or catalogues change: a new sound or guide alone
+the package only when code or catalogs change: a new sound or guide alone
 leaves the old package "up to date" (2026-11-10), so delete
 `TikTokLiveReader-2.0.nvda-addon` first and check the package's contents.

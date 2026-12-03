@@ -5,10 +5,10 @@
 Run with a Python that has pip (the system one); the wheels are those for
 CPython 3.13 on 64-bit Windows, NVDA 2026.1 and later, whatever Python runs this.
 Every version is pinned, so nothing is resolved. Console scripts (bin/) and byte
-code are left out; licence texts missing from a wheel (tools/lib-licenses/) are
+code are left out; license texts missing from a wheel (tools/lib-licenses/) are
 added to its dist-info folder. Copies of standard library modules NVDA's Python
 lacks are kept from the current lib/: secrets.py (NVDA 2026.1) and zoneinfo
-(CPython 3.13.13, with Python's licence), which pydantic imports.
+(CPython 3.13.13, with Python's license), which pydantic imports.
 """
 
 import shutil
@@ -55,11 +55,11 @@ def main():
 	shutil.rmtree(out / "bin", ignore_errors=True)
 	for cache in list(out.rglob("__pycache__")):
 		shutil.rmtree(cache, ignore_errors=True)
-	for licence in LICENSES.glob("*.txt"):
-		(info,) = out.glob(f"{licence.stem}-*.dist-info")
+	for license_file in LICENSES.glob("*.txt"):
+		(info,) = out.glob(f"{license_file.stem}-*.dist-info")
 		target = info / "licenses"
 		target.mkdir(exist_ok=True)
-		shutil.copy2(licence, target / "LICENSE")
+		shutil.copy2(license_file, target / "LICENSE")
 	for name in KEPT:
 		if (CURRENT_LIB / name).is_dir():
 			shutil.copytree(CURRENT_LIB / name, out / name, ignore=shutil.ignore_patterns("__pycache__"))

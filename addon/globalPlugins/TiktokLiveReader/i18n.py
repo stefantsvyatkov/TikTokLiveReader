@@ -7,7 +7,7 @@ except ImportError:
 	addonHandler = None
 
 if addonHandler is not None:
-	# Puts NVDA's ``_`` for the add-on's catalogue into this module.
+	# Puts NVDA's ``_`` for the add-on's catalog into this module.
 	addonHandler.initTranslation()
 
 if "_" not in globals():

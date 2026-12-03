@@ -48,7 +48,7 @@ class _MonitorInfo(ctypes.Structure):
 _user32.GetMonitorInfoW.argtypes = [wintypes.HANDLE, ctypes.POINTER(_MonitorInfo)]
 
 
-def screen_centre(hwnd=None):
+def screen_center(hwnd=None):
 	"""The middle of the work area of the screen ``hwnd`` (by default the window
 	in the foreground) is on."""
 	monitor = _user32.MonitorFromWindow(hwnd or _user32.GetForegroundWindow(), MONITOR_DEFAULTTONEAREST)
@@ -75,14 +75,14 @@ def _shown(window_class, title):
 			return hwnd
 
 
-def _centre_when_shown(window_class, title, centre, tries):
+def _center_when_shown(window_class, title, center, tries):
 	def attempt(left):
 		hwnd = _shown(window_class, title)
 		if hwnd:
 			rect = wintypes.RECT()
 			_user32.GetWindowRect(hwnd, ctypes.byref(rect))
-			x = centre[0] - (rect.right - rect.left) // 2
-			y = centre[1] - (rect.bottom - rect.top) // 2
+			x = center[0] - (rect.right - rect.left) // 2
+			y = center[1] - (rect.bottom - rect.top) // 2
 			_user32.SetWindowPos(hwnd, None, x, y, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE)
 		elif left:
 			wx.CallLater(20, attempt, left - 1)
@@ -91,14 +91,14 @@ def _centre_when_shown(window_class, title, centre, tries):
 	wx.CallLater(20, attempt, tries)
 
 
-def centre_when_shown(title, centre, tries=100):
-	"""Centre on ``centre`` the window titled ``title`` once it shows."""
-	_centre_when_shown(None, title, centre, tries)
+def center_when_shown(title, center, tries=100):
+	"""Center on ``center`` the window titled ``title`` once it shows."""
+	_center_when_shown(None, title, center, tries)
 
 
-def centre_menu_when_shown(centre, tries=50):
-	"""Centre on ``centre`` the menu about to open."""
-	_centre_when_shown(MENU_CLASS, None, centre, tries)
+def center_menu_when_shown(center, tries=50):
+	"""Center on ``center`` the menu about to open."""
+	_center_when_shown(MENU_CLASS, None, center, tries)
 
 
 _kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)

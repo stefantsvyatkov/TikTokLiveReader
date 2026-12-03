@@ -1,4 +1,4 @@
-"""What a live session writes, says and plays: behaviour to keep."""
+"""What a live session writes, says and plays: behavior to keep."""
 
 import unittest
 
@@ -376,7 +376,7 @@ class GuestRequests(unittest.TestCase):
 
 
 class EachMessageOnce(unittest.TestCase):
-	"""Duplicates are recognised by TikTok's message id (findings F4, F5, F6, F8,
+	"""Duplicates are recognized by TikTok's message id (findings F4, F5, F6, F8,
 	F13, F32, F33): a message delivered twice counts once, two messages twice."""
 
 	def test_a_comment_delivered_twice_is_logged_once(self):

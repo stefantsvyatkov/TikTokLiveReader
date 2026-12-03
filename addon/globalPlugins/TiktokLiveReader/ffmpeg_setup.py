@@ -21,7 +21,7 @@ MEMBERS = {
 CHUNK = 256 * 1024
 
 
-class Cancelled(Exception):
+class Canceled(Exception):
 	pass
 
 
@@ -51,10 +51,10 @@ def _tls():
 		return ssl.create_default_context()
 
 
-def install(progress=None, cancelled=lambda: False):
+def install(progress=None, canceled=lambda: False):
 	"""Download, check and unpack FFmpeg; returns its path. ``progress(done, total)``
-	gets the bytes downloaded; ``cancelled()`` returning True stops the download
-	(Cancelled). Raises OSError or ValueError on failure, leaving nothing behind."""
+	gets the bytes downloaded; ``canceled()`` returning True stops the download
+	(Canceled). Raises OSError or ValueError on failure, leaving nothing behind."""
 	target = folder()
 	work = target.with_name(target.name + ".download")
 	shutil.rmtree(work, ignore_errors=True)
@@ -70,8 +70,8 @@ def install(progress=None, cancelled=lambda: False):
 		):
 			total = int(response.headers.get("Content-Length") or SIZE)
 			while True:
-				if cancelled():
-					raise Cancelled()
+				if canceled():
+					raise Canceled()
 				chunk = response.read(CHUNK)
 				if not chunk:
 					break

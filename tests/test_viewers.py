@@ -431,7 +431,7 @@ class TheMenu(PluginTest):
 			self.menu()["Stop &ignoring"]()
 			self.assertFalse(viewers.ignored(viewer(alice).key))
 
-	def test_cancelling_ignores_nobody(self):
+	def test_canceling_ignores_nobody(self):
 		self.on_line(f.comment(alice, "hi"))
 		self.menu()["&Ignore..."]()
 		support.dialogs[0].press("cancel")

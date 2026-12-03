@@ -1,7 +1,7 @@
 # Version 2.0
 
 Stabilization and restructuring, agreed 2026-10-13. No new user-facing
-strings; behaviour changes only where a finding is proven by a test or by a
+strings; behavior changes only where a finding is proven by a test or by a
 live recording.
 
 ## Decisions
@@ -47,7 +47,7 @@ live recording.
    distributed under the GNU General Public License, version 2 or later.";
    doc/bg "Разпространява се под лиценз GNU General Public License, версия 2
    или по-късна." Show the user the exact diff when applying.
-2. Module split behind the tests, behaviour unchanged. After each step the
+2. Module split behind the tests, behavior unchanged. After each step the
    suite and the sandbox smoke run, then commit and push.
    - [x] 1 `settings.py`, `i18n.py`
    - [x] 2 `store.py` (the place for the F22/F30 lock and tolerant reads)
@@ -94,7 +94,7 @@ live recording.
      `conflicts-store`); NVDA's `certifi` and `idna` shared
    - [x] `stress`: a busy live 20 times as fast, auto speak and sounds on
    - [x] smoke with NVDA in Bulgarian (`smoke-bg`, all three versions; the
-     catalogues match their .mo files and have every string the code
+     catalogs match their .mo files and have every string the code
      translates but the script category, the add-on's name, as in 1.8)
    - [x] live comparison on 7.0.1: the 2026-10-14 recordings found the link
      layer decode error, F36 and F37; five lives then matched
@@ -108,7 +108,7 @@ Chosen by the user from the list of everything the library can do
 version and user documentation wait until then (the documentation is the
 user's: the new tab, the command, the stats lines, reposts, the fan club and
 pause lines). Every text below is a new msgid unless marked; the Bulgarian is
-the user's wording for the catalogue, which the user maintains.
+the user's wording for the catalog, which the user maintains.
 
 1. Reposts (`SocialEvent` action 4, key
    `ttlive_repost_commentsArea_repostedUsername_im`; 50 in 14 of 34 recorded

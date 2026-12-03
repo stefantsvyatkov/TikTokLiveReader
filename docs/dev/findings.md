@@ -1,14 +1,14 @@
 # Findings in 1.8
 
 IDs are referenced by `tests/test_known_issues.py`. "Pinned" means a test
-holds today's behaviour; "live" means it is only fixed once a recording
+holds today's behavior; "live" means it is only fixed once a recording
 confirms it.
 
 ## Connection
 
 Fixed in phase 3 (2026-10-13): F1, F2, F27, F15, F23, F3. The adapter runs the
 client on an event loop of its own (`tiktok_adapter.Connection`) and stops it
-by disconnecting and cancelling on that loop, without waiting; each switch-on
+by disconnecting and canceling on that loop, without waiting; each switch-on
 is a run (`session._Run`) whose events and reports are dropped once it ended;
 one stats thread per run; the plugin's connection callbacks and the speech
 reader speak through `wx.CallAfter`, and a report of a session switched off
@@ -270,7 +270,7 @@ are right.
 - F29 Fixed in phase 3: the settings file is read as `utf-8-sig`. Before: it
   was read as plain UTF-8: saved with a byte order
   mark (old Notepad, PowerShell 5's `-Encoding UTF8`), the first section header
-  is not recognised, reading fails and every setting silently falls back to
+  is not recognized, reading fails and every setting silently falls back to
   its default. Found by the sandbox, whose agent first wrote the file that way.
 - F35 Fixed in phase 3: `gui.mainFrame.prePopup()`/`postPopup()` around the
   dialog; in the sandbox it now opens on the first press on all three NVDA
@@ -348,7 +348,7 @@ are right.
   read whole and in order.
 - F42 Fixed on 2026-11-12: the FFmpeg download's progress dialog
   (`wx.GenericProgressDialog`, F39) opened away from the middle of the screen,
-  (-458, -169) px in the sandbox: wx centres it on its parent, NVDA's hidden
+  (-458, -169) px in the sandbox: wx centers it on its parent, NVDA's hidden
   main frame. `CentreOnScreen()` after creating it, (-1, 0) px; the question
   before it, NVDA's own message dialog, was already in the middle. The
   recording scenario measures both from the middle of the work area.
@@ -372,7 +372,7 @@ are right.
   copy too: "1 of 10" for a moment where the file had 11 lines. Not seen on
   2026-11-14, nor in F41's test. Asked whether the add-on should guard against
   it (rewriting a file whole when it is shorter than what was written), the
-  user would rather not keep the files in a synchronised folder.
+  user would rather not keep the files in a synchronized folder.
   On 2026-11-29 it showed at clearing: two seconds after the add-on emptied
   the files at connecting (01:50:09), events.txt read as the last session's
   1894 lines (ziki_music's) for 75 s; the add-on's first append (01:51:26) went

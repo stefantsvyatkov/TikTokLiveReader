@@ -6,7 +6,7 @@ produced, to compare two versions of the code.
 Each recording runs with user names cleaned and not, with every event, auto
 speak and sound on. Pauses only advance a virtual clock (tests/feed.py), so the
 one- and ten-second rules see the recorded timing and every run gives the same
-result: two snapshots differ only where the add-on's behaviour does. Likes still
+result: two snapshots differ only where the add-on's behavior does. Likes still
 being summed are reported at the end. The stats and top files are written on a
 timer and left out; the counters behind them are kept.
 """

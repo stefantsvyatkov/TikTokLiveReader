@@ -516,7 +516,7 @@ class GlobalPlugin(NVDA_GlobalPlugin):
 			# Translators: Progress while FFmpeg downloads. {done} and {total} are megabytes.
 			return _("Downloaded {done} of {total} MB").format(done=done_mb, total=total_mb)
 
-		cancelled = threading.Event()
+		canceled = threading.Event()
 		# wx's own progress dialog: the native one crashed NVDA when NVDA exited, on
 		# all three versions (docs/dev/findings.md, F39). prePopup until it is gone.
 		gui.mainFrame.prePopup()
@@ -528,15 +528,15 @@ class GlobalPlugin(NVDA_GlobalPlugin):
 			parent=gui.mainFrame,
 			style=wx.PD_CAN_ABORT | wx.PD_AUTO_HIDE,
 		)
-		# wx centres it on its parent, NVDA's hidden main frame (F42).
+		# wx centers it on its parent, NVDA's hidden main frame (F42).
 		progress.CentreOnScreen()
 		shown = [-1]
 
 		def update(percent, done_mb):
-			if not cancelled.is_set():
+			if not canceled.is_set():
 				going, _skip = progress.Update(min(percent, 99), text(done_mb))
 				if not going:
-					cancelled.set()
+					canceled.set()
 
 		def on_progress(done, total):
 			percent = done * 100 // max(total, 1)
@@ -553,7 +553,7 @@ class GlobalPlugin(NVDA_GlobalPlugin):
 				ui.message(_("FFmpeg is installed"))
 				then()
 				return
-			if not isinstance(error, ffmpeg_setup.Cancelled):
+			if not isinstance(error, ffmpeg_setup.Canceled):
 				# Translators: Announced when FFmpeg could not be installed. {error} says why.
 				ui.message(_("Could not install FFmpeg: {error}").format(error=error))
 			if otherwise:
@@ -562,9 +562,9 @@ class GlobalPlugin(NVDA_GlobalPlugin):
 		def work():
 			error = None
 			try:
-				ffmpeg_setup.install(on_progress, cancelled.is_set)
+				ffmpeg_setup.install(on_progress, canceled.is_set)
 			except Exception as failure:
-				if not isinstance(failure, ffmpeg_setup.Cancelled):
+				if not isinstance(failure, ffmpeg_setup.Canceled):
 					log.warning("TikTok Live Reader: installing FFmpeg", exc_info=True)
 				error = failure
 			wx.CallAfter(finished, error)
@@ -753,14 +753,14 @@ class GlobalPlugin(NVDA_GlobalPlugin):
 		actions = {}
 		for label, action in self._viewer_menu(viewer):
 			actions[menu.Append(wx.ID_ANY, label).GetId()] = action
-		centre = popup.screen_centre()
+		center = popup.screen_center()
 		gui.mainFrame.prePopup()
 		popup.bring_to_front(gui.mainFrame.GetHandle())
 		self._viewerMenuBusy = self._viewerMenuOpening = True
 		try:
 			# Opened at the middle of the screen, then moved to have its middle there.
-			popup.centre_menu_when_shown(centre)
-			at = gui.mainFrame.ScreenToClient(wx.Point(*centre))
+			popup.center_menu_when_shown(center)
+			at = gui.mainFrame.ScreenToClient(wx.Point(*center))
 			action = actions.get(gui.mainFrame.GetPopupMenuSelectionFromUser(menu, at))
 			self._viewerMenuOpening = False
 			if action:

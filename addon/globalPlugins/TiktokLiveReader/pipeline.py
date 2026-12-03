@@ -15,7 +15,7 @@ from .i18n import _
 from .settings import Settings
 
 MAX_TRACKED_ITEMS = 50000
-# Message ids remembered to recognise a message delivered again; repeats come
+# Message ids remembered to recognize a message delivered again; repeats come
 # within seconds, the history repeated in the first frames.
 MAX_MESSAGE_IDS = 10000
 MAX_TIMESTAMP_ITEMS = 5000

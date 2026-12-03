@@ -272,7 +272,7 @@ class SettingsDialog(wx.Dialog):
 			defaultPath=folder,
 			style=wx.DD_DEFAULT_STYLE | wx.DD_DIR_MUST_EXIST,
 		) as chooser:
-			popup.centre_when_shown(title, popup.screen_centre(self.GetHandle()))
+			popup.center_when_shown(title, popup.screen_center(self.GetHandle()))
 			if chooser.ShowModal() == wx.ID_OK:
 				field.SetValue(chooser.GetPath())
 				field.SetFocus()

@@ -77,10 +77,10 @@ class Install(unittest.TestCase):
 			setup.install()
 		self.assertIsNone(setup.executable())
 
-	def test_cancelling_leaves_nothing(self):
+	def test_canceling_leaves_nothing(self):
 		self.serve(archive())
-		with self.assertRaises(setup.Cancelled):
-			setup.install(cancelled=lambda: True)
+		with self.assertRaises(setup.Canceled):
+			setup.install(canceled=lambda: True)
 		self.assertIsNone(setup.executable())
 		self.assertFalse(setup.folder().with_name(setup.folder().name + ".download").exists())
 

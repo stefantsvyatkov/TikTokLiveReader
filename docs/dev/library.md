@@ -7,7 +7,7 @@ the old `tiktok.eulerstream.com`.
 
 `lib/` is built by `tools/build_lib.py` from the pinned wheels of
 `tools/lib-requirements.txt` (CPython 3.13 win_amd64, no `bin/`, no byte code;
-`protobuf3-to-dict` left out: no wheel, nothing imports it; licence texts the
+`protobuf3-to-dict` left out: no wheel, nothing imports it; license texts the
 wheels lack from `tools/lib-licenses/`; `secrets.py` and `zoneinfo` kept).
 16.4 MB against 18 for 6.6.5. Loading takes 1.4 s with byte code cached (0.7 s for 6.6.5), about
 6 s the first time, when Python compiles it, then 0.7 s to build the message
@@ -47,7 +47,7 @@ uses (`library.zip`). pydantic, new in 7.x, imports `zoneinfo`, which no NVDA
 tests run on full Python and passed. Checked against each version's
 `library.zip` (extracted from the installers with 7-Zip), `zoneinfo` is the
 only module the library needs that is missing: `lib/zoneinfo` is CPython
-3.13.13's (four files from the v3.13.13 tag, with Python's licence), its C part
+3.13.13's (four files from the v3.13.13 tag, with Python's license), its C part
 `_zoneinfo` is missing too and it uses its pure-Python one. `secrets`, imported
 by websockets and pydantic, is missing in 2026.1.1 only; `lib/secrets.py`, a
 hand-written stand-in from 1.0, covers it. `test_vendor` hides both modules to

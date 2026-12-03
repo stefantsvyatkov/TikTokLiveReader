@@ -4,7 +4,7 @@
 
 .DESCRIPTION
     Adapted from BST Radio's Windows\sandbox\Run-Sandbox.ps1. The first run starts Windows Sandbox
-    minimised without taking the focus, with SandboxAgent.ps1 as its logon command; later runs reuse
+    minimized without taking the focus, with SandboxAgent.ps1 as its logon command; later runs reuse
     it. Every run stages the add-on, the driver and the fixtures to artifacts\sandbox, sends one
     request per NVDA version and prints each run's results (artifacts\sandbox-runs\<id>).
     The agent mutes every sound device of the sandbox before each run.
@@ -139,13 +139,13 @@ public static extern bool IsIconic(System.IntPtr window);
         foreach ($session in Get-Process -Name "WindowsSandboxRemoteSession", "WindowsSandboxClient" -ErrorAction SilentlyContinue) {
             $window = $session.MainWindowHandle
             if ($window -ne [IntPtr]::Zero -and -not [TikTokSandbox.Native]::IsIconic($window)) {
-                # 7 is SW_SHOWMINNOACTIVE: minimised, and the focus stays where it was.
+                # 7 is SW_SHOWMINNOACTIVE: minimized, and the focus stays where it was.
                 [TikTokSandbox.Native]::ShowWindowAsync($window, 7) | Out-Null
             }
         }
     }
 
-    Write-Host "Starting Windows Sandbox (minimised; it stays open for later runs)..."
+    Write-Host "Starting Windows Sandbox (minimized; it stays open for later runs)..."
     Start-Process -FilePath $sandboxExe -ArgumentList "`"$configurationPath`""
     $deadline = (Get-Date).AddMinutes(4)
     while (-not (Test-AgentAlive)) {

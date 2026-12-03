@@ -501,7 +501,7 @@ user32.GetClassNameW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
 WNDENUMPROC = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
 
 
-def offset_from_centre(title):
+def offset_from_center(title):
 	"""How far the middle of the window titled ``title`` is from the middle of its
 	screen's work area, (x, y) in pixels; None when there is no such window."""
 	return window_offset(user32.FindWindowW(None, title))
@@ -536,16 +536,16 @@ def window_offset(hwnd):
 	)
 
 
-def check_centred(run, title, name, timeout=0):
+def check_centered(run, title, name, timeout=0):
 	started = time.monotonic()
-	offset = offset_from_centre(title)
+	offset = offset_from_center(title)
 	while offset is None and time.monotonic() - started < timeout:
 		time.sleep(0.2)
-		offset = offset_from_centre(title)
+		offset = offset_from_center(title)
 	run.check(name, offset is not None and max(map(abs, offset)) <= 40, f"{offset} from the middle")
 
 
-def check_menu_centred(run, name):
+def check_menu_centered(run, name):
 	offset = window_offset(open_menu())
 	run.check(name, offset is not None and max(map(abs, offset)) <= 40, f"{offset} from the middle")
 
@@ -643,11 +643,11 @@ def scenario_recording(run):
 		run.press_and_hear("nvda+control+shift+t", r"^TikTok Live Reader On$", "switching on")
 		run.hear(r"^Connected to user: host$", "connected")
 		run.press_and_hear("nvda+shift+control+e", r"Recording needs FFmpeg", "asks to install FFmpeg")
-		check_centred(run, "TikTok Live Reader", "the question in the middle of the screen")
+		check_centered(run, "TikTok Live Reader", "the question in the middle of the screen")
 		run.mark = len(run.log.speech())
 		press("enter")
 		run.hear(r"^Downloading FFmpeg dialog", "the progress dialog", timeout=30)
-		check_centred(run, "Downloading FFmpeg", "the progress dialog in the middle of the screen")
+		check_centered(run, "Downloading FFmpeg", "the progress dialog in the middle of the screen")
 		run.hear(r"^FFmpeg is installed$", "FFmpeg installed", timeout=240)
 		run.hear(r"^Recording started$", "recording started", timeout=30)
 		time.sleep(6)
@@ -799,14 +799,14 @@ def scenario_viewers(run, language="en"):
 	time.sleep(3)
 
 	viewer_menu(run, "control+shift+home", r"^Alice: hello  ", "Alice", menu)
-	check_menu_centred(run, "the menu in the middle of the screen")
+	check_menu_centered(run, "the menu in the middle of the screen")
 	run.press_and_hear("down", f"^{menu['ignore']}", "then Ignore")
 	run.press_and_hear("down", f"^{menu['copy']}", "then Copy the profile link")
 	run.press_and_hear("down", f"^{menu['open']}", "then Open in browser")
 	run.press_and_hear("down", f"^{menu['rename']}", "and round to Rename")
 	run.press_and_hear("enter", menu["rename dialog"], "the rename dialog")
 	run.hear(menu["new name"], "the field names Alice", timeout=3)
-	check_centred(run, menu["rename title"], "the rename dialog in the middle of the screen")
+	check_centered(run, menu["rename title"], "the rename dialog in the middle of the screen")
 	time.sleep(0.5)
 	press("control+a")
 	type_text("Sister")
@@ -824,7 +824,7 @@ def scenario_viewers(run, language="en"):
 	run.press_and_hear("down", f"^{menu['ignore']}", "Bob's Ignore")
 	run.press_and_hear("enter", menu["question"].format(name="Bob"), "the question for Bob")
 	run.hear(menu["only live"], "on Only in this live", timeout=3)
-	check_centred(run, "TikTok Live Reader", "the question in the middle of the screen")
+	check_centered(run, "TikTok Live Reader", "the question in the middle of the screen")
 	ignored_at = now()
 	run.press_and_hear("enter", f"^{menu['ignored live']}$", "Bob ignored in this live")
 	time.sleep(2)
@@ -913,17 +913,17 @@ def scenario_viewers(run, language="en"):
 	run.check("nothing of Carol after she was ignored", not carol_late, repr(carol_late[:5]))
 	if language == "en":
 		run.press_and_hear("nvda+control+shift+r", r"Are you sure", "the question about clearing the files")
-		check_centred(run, "TikTok Live Reader", "that question in the middle of the screen")
+		check_centered(run, "TikTok Live Reader", "that question in the middle of the screen")
 		press("escape")
 		time.sleep(1)
 	run.press_and_hear("nvda+control+shift+t", f"^{says['off']}$", "switching off")
 
 	if language == "en" and open_dialog(run, "the settings"):
-		check_centred(run, "TikTok Live Reader Settings", "the settings in the middle of the screen")
+		check_centered(run, "TikTok Live Reader Settings", "the settings in the middle of the screen")
 		tab_to(run, r"^Browse\.\.\.\s+button", "the text files' Browse button", limit=2)
 		press("space")
 		time.sleep(1.5)
-		check_centred(run, "Select text files destination", "its folder dialog in the middle", timeout=8)
+		check_centered(run, "Select text files destination", "its folder dialog in the middle", timeout=8)
 		time.sleep(1.5)
 		press("escape")
 		time.sleep(1)
@@ -933,7 +933,7 @@ def scenario_viewers(run, language="en"):
 		tab_to(run, r"^Browse\.\.\.\s+button", "the recordings' Browse button", limit=3)
 		press("space")
 		time.sleep(1.5)
-		check_centred(run, "Select recordings folder", "its folder dialog in the middle", timeout=8)
+		check_centered(run, "Select recordings folder", "its folder dialog in the middle", timeout=8)
 		time.sleep(1.5)
 		press("escape")
 		time.sleep(1)

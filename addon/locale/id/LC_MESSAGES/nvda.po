@@ -517,22 +517,6 @@ msgstr "Nama baru untuk {name}"
 msgid "Rename viewer"
 msgstr "Ganti nama penonton"
 
-#. Translators: Announced when a viewer's new name is saved.
-msgid "Name saved"
-msgstr "Nama disimpan"
-
-#. Translators: Announced when a viewer is named again as on TikTok.
-msgid "Original name restored"
-msgstr "Nama asli dikembalikan"
-
-#. Translators: Announced when a viewer's events are ignored in every live from now on.
-msgid "Always ignored"
-msgstr "Selalu diabaikan"
-
-#. Translators: Announced when a viewer's events are ignored until this live ends.
-msgid "Ignored only in this live"
-msgstr "Diabaikan hanya di live ini"
-
 #. Translators: Button ignoring the viewer until the live ends.
 msgid "Only in this &live"
 msgstr "Hanya di &live ini"
@@ -544,14 +528,6 @@ msgstr "&Selalu"
 #. Translators: Asked before ignoring a viewer. {name} is the viewer's name.
 msgid "Ignore {name} only in this live or always?"
 msgstr "Abaikan {name} hanya di live ini atau selalu?"
-
-#. Translators: Announced when a viewer's events are written, spoken and played again.
-msgid "No longer ignored"
-msgstr "Tidak lagi diabaikan"
-
-#. Translators: Announced when the link to a viewer's TikTok profile is copied.
-msgid "Profile link copied"
-msgstr "Tautan profil disalin"
 
 #. Translators: Name of the settings page listing the viewers ignored in every live.
 msgid "Ignored viewers"

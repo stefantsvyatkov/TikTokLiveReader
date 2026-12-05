@@ -90,6 +90,24 @@ instead of 85 and leave no event loop unclosed.
   stayed `status` 2 with the address still 404 until TikTok ended it at
   04:26:36 (ControlMessage STREAM_ENDED). The video, one file, holds
   01:50:21 to 04:21:33 whole (2:31:12).
+- F51 Fixed on 2026-12-05, found watching the user's live of that day: what
+  the viewer menu's commands said ("Name saved", "Ignored only in this live",
+  "Always ignored", "No longer ignored", "Profile link copied", "Original
+  name restored") came 33-94 ms before NVDA said the window the focus went
+  back to, which cut it (NVDA stops speech when the foreground changes): in
+  every sandbox run of 2026-12-04 and on the live. The user chose no message
+  at all ("Потвърждаваш и е ясно какво се случва"); the strings went from
+  the catalogs and the strings file in pCloud (124, 125, 129-132) at his poll.
+- F50 Fixed on 2026-12-05, found watching the user's live of that day: the
+  rename dialog opened with the caret before the name and nothing chosen,
+  so his three Backspaces deleted nothing and the new name went in front
+  of the old one ("БениБена Къркова - Бени"; the second time he pressed End
+  first). wx's TextEntryDialog chooses the text when it is made; showing it
+  most likely sets the value again (TransferDataToWindow), which puts the
+  caret at the start. The sandbox had pressed Control+A before typing and
+  missed it. At the user's poll the name is chosen once the dialog is shown
+  (`wx.CallAfter` before `ShowModal`), as in Windows' own renaming: typing
+  replaces it, Backspace clears it, End goes to its end.
 - F49 Fixed on 2026-12-03, at the user's poll after the Windows sessions'
   check of menus for cut speech: opening the viewer menu, NVDA began
   "Context menu" (in Bulgarian "Context меню", the name being Windows')

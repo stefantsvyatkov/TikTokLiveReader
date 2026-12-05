@@ -252,15 +252,27 @@ class IgnoringAlways(ViewerTest):
 		)
 
 
+class FakeField:
+	def __init__(self, dialog):
+		self.dialog = dialog
+
+	def SelectAll(self):
+		self.dialog.selected = True
+
+
 class FakeTextEntry:
 	answer = None
 
 	def __init__(self, parent, label, title, value=""):
 		self.label, self.title, self.value = label, title, value
+		self.selected = False
 		FakeTextEntry.shown = self
 
 	def CentreOnScreen(self):
 		pass
+
+	def GetChildren(self):
+		return [object(), FakeField(self)]
 
 	def ShowModal(self):
 		if FakeTextEntry.answer is None:
@@ -280,7 +292,7 @@ class TheMenu(PluginTest):
 		forget_viewers()
 		self.addCleanup(forget_viewers)
 		wx = support.sys.modules["wx"]
-		for name, value in (("TextEntryDialog", FakeTextEntry), ("ID_OK", "ok")):
+		for name, value in (("TextEntryDialog", FakeTextEntry), ("TextCtrl", FakeField), ("ID_OK", "ok")):
 			self.addCleanup(setattr, wx, name, getattr(wx, name, None))
 			setattr(wx, name, value)
 		FakeTextEntry.answer = None
@@ -379,7 +391,8 @@ class TheMenu(PluginTest):
 		self.assertEqual(FakeTextEntry.shown.label, "New name for Alice (@alice.tt)")
 		self.assertEqual(FakeTextEntry.shown.title, "Rename viewer")
 		self.assertEqual(viewers.custom_name(viewer(alice).key), "My sister")
-		self.assertEqual(support.spoken, ["Name saved"])
+		# Choosing the command is enough; a message would be cut by the window NVDA says next (F51).
+		self.assertEqual(support.spoken, [])
 		self.assertEqual(
 			list(self.menu()),
 			[
@@ -396,6 +409,8 @@ class TheMenu(PluginTest):
 		self.on_line(f.comment(alice, "hi"))
 		self.menu()["&Rename..."]()
 		self.assertEqual(FakeTextEntry.shown.value, "Sister")
+		# Chosen, so that typing replaces it (F50).
+		self.assertTrue(FakeTextEntry.shown.selected)
 		self.assertEqual(support.spoken, [])
 
 	def test_an_empty_name_changes_nothing(self):
@@ -410,14 +425,11 @@ class TheMenu(PluginTest):
 		self.on_line(f.comment(alice, "hi"))
 		self.menu()["Restore &original name"]()
 		self.assertIsNone(viewers.custom_name(viewer(alice).key))
-		self.assertEqual(support.spoken, ["Original name restored"])
+		self.assertEqual(support.spoken, [])
 
 	def test_ignoring_asks_for_how_long(self):
 		self.on_line(f.comment(alice, "hi"))
-		for button, always, said in (
-			("custom1", False, "Ignored only in this live"),
-			("custom2", True, "Always ignored"),
-		):
+		for button, always in (("custom1", False), ("custom2", True)):
 			support.dialogs.clear()
 			support.spoken.clear()
 			self.menu()["&Ignore..."]()
@@ -427,9 +439,9 @@ class TheMenu(PluginTest):
 			dialog.press(button)
 			self.assertTrue(viewers.ignored(viewer(alice).key))
 			self.assertEqual(viewers.always_ignored() == [viewer(alice)], always)
-			self.assertEqual(support.spoken, [said])
 			self.menu()["Stop &ignoring"]()
 			self.assertFalse(viewers.ignored(viewer(alice).key))
+			self.assertEqual(support.spoken, [])
 
 	def test_canceling_ignores_nobody(self):
 		self.on_line(f.comment(alice, "hi"))
@@ -442,7 +454,7 @@ class TheMenu(PluginTest):
 		support.clipboard.clear()
 		self.menu()["&Copy profile link"]()
 		self.assertEqual(support.clipboard, ["https://www.tiktok.com/@alice.tt"])
-		self.assertEqual(support.spoken, ["Profile link copied"])
+		self.assertEqual(support.spoken, [])
 
 	def test_opening_the_profile(self):
 		self.on_line(f.comment(alice, "hi"))

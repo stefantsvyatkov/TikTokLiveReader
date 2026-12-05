@@ -254,7 +254,7 @@ NVDA versions, no crash.
 and Carol commenting in turn for two and a half minutes) opens the menu with
 Applications (Carol's with Shift+F10) right after a navigation key on their
 lines and checks its items in order, renaming
-(the dialog, "Name saved", Restore original name offered after), ignoring
+(the dialog, the name typed over, Restore original name offered after), ignoring
 Bob in this live and Carol always (the question, its buttons), Stop ignoring,
 the profile link on the clipboard, the browser opening (Edge, closed after),
 a stats line about nobody, Applications after NVDA+t opening the program's own
@@ -283,7 +283,10 @@ on real lives (wahanfx on 2026.3, angels_venus on 2026.1.1 and 2026.2): the
 menu on the last comment, the name and the ignoring in the files, a link
 copied, NVDA answering 18 of 18 in at most 0.14 s, nothing in the log. After
 "Name saved" or "Ignored only in this live" NVDA says the window the focus goes
-back to (the desktop there).
+back to (the desktop there). Since 2026-12-05 the commands say nothing (F51):
+the scenarios check that none of those messages comes, and the rename types
+the new name without Control+A, so a name not chosen when the dialog opens
+shows in the file as the new name before the old one (F50).
 
 The same evening, with Applications and Shift+F10 in place of
 NVDA+Shift+Control+M and every window centered, runs found F48 (the menu

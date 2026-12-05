@@ -734,6 +734,37 @@ def viewer_menu(run, line_combo, line_pattern, who, menu=None, key="applications
 	return said
 
 
+# What the menu's commands said until 2026-12-05, cut by the window NVDA said next (F51).
+UNSAID = (
+	r"Name saved",
+	r"Original name restored",
+	r"Always ignored",
+	r"Ignored only in this live",
+	r"No longer ignored",
+	r"Profile link copied",
+	r"Името е запазено",
+	r"Оригиналното име е възстановено",
+	r"Игнориран завинаги",
+	r"Игнориран само в този лайф",
+	r"Вече не е игнориран",
+	r"Линкът към профила е копиран",
+)
+
+
+def press_unsaid(run, key, what):
+	"""A viewer-menu command chosen: the add-on says nothing of it (F51)."""
+	run.mark = len(run.log.speech())
+	press(key)
+	time.sleep(2)
+	heard = run.since_mark()
+	run.check(what, not any(re.search(p, text) for p in UNSAID for text in heard), repr(heard))
+
+
+def custom_names(run):
+	data = config_file(run, "tiktokLiveReader-viewers.json")
+	return [entry.get("custom") for entry in (data.get("names") or {}).values()]
+
+
 def config_file(run, name):
 	try:
 		return json.loads((run.texts.parent / "config" / name).read_text(encoding="utf-8"))
@@ -753,13 +784,9 @@ VIEWER_SAYS = {
 		"rename dialog": r"Rename viewer",
 		"rename title": "Rename viewer",
 		"new name": r"New name for Alice \(@alice\)",
-		"saved": r"Name saved",
 		"question": r"Ignore {name} only in this live or always\?",
 		"only live": r"Only in this live\s+button",
 		"always": r"Always\s+button",
-		"ignored live": r"Ignored only in this live",
-		"ignored always": r"Always ignored",
-		"copied": r"Profile link copied",
 		"stats line": r"Viewers: ",
 		"nobody": r"No viewer found for this line",
 	},
@@ -773,13 +800,9 @@ VIEWER_SAYS = {
 		"rename dialog": r"Преименуване на зрител",
 		"rename title": "Преименуване на зрител",
 		"new name": r"Ново име за Alice \(@alice\)",
-		"saved": r"Името е запазено",
 		"question": r"Да се игнорира ли {name} само в този лайф или винаги\?",
 		"only live": r"Само в този лайф\s+бутон",
 		"always": r"Винаги\s+бутон",
-		"ignored live": r"Игнориран само в този лайф",
-		"ignored always": r"Игнориран завинаги",
-		"copied": r"Линкът към профила е копиран",
 		"stats line": r"Зрители: ",
 		"nobody": r"Не е намерен зрител за този ред",
 	},
@@ -810,14 +833,15 @@ def scenario_viewers(run, language="en"):
 	run.press_and_hear("down", f"^{menu['rename']}", "and round to Rename")
 	run.press_and_hear("enter", menu["rename dialog"], "the rename dialog")
 	run.hear(menu["new name"], "the field names Alice", timeout=3)
+	time.sleep(1)
+	run.check("said as the field opens", True, repr(run.since_mark()))
 	check_centered(run, menu["rename title"], "the rename dialog in the middle of the screen")
 	time.sleep(0.5)
-	press("control+a")
+	# The name is chosen, so typing replaces it (F50).
 	type_text("Sister")
 	renamed_at = now()
-	run.press_and_hear("enter", f"^{menu['saved']}$", "the new name is saved")
-	time.sleep(2)
-	run.check("said after saving", True, repr(run.since_mark()))
+	press_unsaid(run, "enter", "nothing said of the new name")
+	run.check("typing replaced the name", custom_names(run) == ["Sister"], repr(custom_names(run)))
 
 	viewer_menu(run, "control+shift+home", r"^Alice: hello  ", "Alice again", menu)
 	run.press_and_hear("down", f"^{menu['restore']}", "Restore the original name after renaming")
@@ -830,16 +854,14 @@ def scenario_viewers(run, language="en"):
 	run.hear(menu["only live"], "on Only in this live", timeout=3)
 	check_centered(run, "TikTok Live Reader", "the question in the middle of the screen")
 	ignored_at = now()
-	run.press_and_hear("enter", f"^{menu['ignored live']}$", "Bob ignored in this live")
-	time.sleep(2)
-	run.check("said after ignoring", True, repr(run.since_mark()))
+	press_unsaid(run, "enter", "nothing said of ignoring Bob")
 
 	viewer_menu(run, "control+shift+down", r"^Carol: hey  ", "Carol", menu, key="shift+f10")
 	run.press_and_hear("down", f"^{menu['ignore']}", "Carol's Ignore")
 	run.press_and_hear("enter", menu["question"].format(name="Carol"), "the question for Carol")
 	run.press_and_hear("tab", f"^{menu['always']}", "the Always button")
 	always_at = now()
-	run.press_and_hear("enter", f"^{menu['ignored always']}$", "Carol ignored always")
+	press_unsaid(run, "enter", "nothing said of ignoring Carol")
 
 	viewer_menu(run, "control+shift+up", r"^Bob: hi there  ", "Bob again", menu)
 	run.press_and_hear("down", f"^{menu['stop ignoring']}", "Stop ignoring for Bob")
@@ -852,7 +874,7 @@ def scenario_viewers(run, language="en"):
 		press("down")
 		time.sleep(0.3)
 	run.press_and_hear("down", f"^{menu['copy']}", "Copy the profile link")
-	run.press_and_hear("enter", f"^{menu['copied']}$", "the link is copied")
+	press_unsaid(run, "enter", "nothing said of the copied link")
 	copied = clipboard_text()
 	run.check("the clipboard holds the link", copied == "https://www.tiktok.com/@alice", repr(copied))
 
@@ -949,9 +971,7 @@ def scenario_viewers(run, language="en"):
 		time.sleep(1.5)
 		data = config_file(run, "tiktokLiveReader-viewers.json")
 		run.check("nobody ignored always any more", data.get("ignored") == {}, repr(data))
-	data = config_file(run, "tiktokLiveReader-viewers.json")
-	names = [entry.get("custom") for entry in (data.get("names") or {}).values()]
-	run.check("the new name is kept", names == ["Sister"], repr(data))
+	run.check("the new name is kept", custom_names(run) == ["Sister"], repr(custom_names(run)))
 	run.end_stream()
 
 
@@ -975,12 +995,11 @@ def scenario_viewers_live(run):
 	said = run.press_and_hear("control+shift+end", r"\((\d+) of \1\)$", "the last comment")
 	run.press_and_hear("applications", r"Rename\.\.\.", "the menu opens")
 	run.press_and_hear("enter", r"Rename viewer", "the rename dialog")
-	time.sleep(0.5)
-	press("control+a")
+	time.sleep(1)
 	type_text("Renamed Viewer")
 	renamed_at = now()
-	run.press_and_hear("enter", r"^Name saved$", "the name saved")
-	time.sleep(1)
+	press_unsaid(run, "enter", "nothing said of the new name")
+	run.check("typing replaced the name", "Renamed Viewer" in custom_names(run), repr(custom_names(run)))
 	other = run.press_and_hear("control+shift+up", r"\(\d+ of \d+\)$", "the comment before")
 	run.press_and_hear("applications", r"Rename\.\.\.", "its menu")
 	ignored = None
@@ -989,7 +1008,7 @@ def scenario_viewers_live(run):
 		if item and item.startswith("Ignore"):
 			ignored = now()
 			run.press_and_hear("enter", r"only in this live or always\?", "the question")
-			run.press_and_hear("enter", r"^Ignored only in this live$", "ignored in this live")
+			press_unsaid(run, "enter", "nothing said of ignoring")
 			break
 		if item and item.startswith("Stop ignoring"):
 			press("escape")
@@ -1000,7 +1019,7 @@ def scenario_viewers_live(run):
 	for _item in range(3):
 		item = run.press_and_hear("down", r".", "next item")
 		if item and item.startswith("Copy profile link"):
-			run.press_and_hear("enter", r"^Profile link copied$", "the link copied")
+			press_unsaid(run, "enter", "nothing said of the copied link")
 			break
 	copied = clipboard_text()
 	run.check("a profile link", bool(re.match(r"^https://www\.tiktok\.com/@[\w.]+$", copied)), repr(copied))

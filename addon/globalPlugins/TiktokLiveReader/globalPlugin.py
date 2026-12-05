@@ -76,6 +76,12 @@ def _filename_key_map():
 INDEX_TO_KEY = _filename_key_map()
 
 
+def _select_text(dialog):
+	for child in dialog.GetChildren():
+		if isinstance(child, wx.TextCtrl):
+			child.SelectAll()
+
+
 class GlobalPlugin(NVDA_GlobalPlugin):
 	# One category in Input gestures for every script (1.8 mixed three ways, F24).
 	scriptCategory = _("TikTok Live Reader")
@@ -794,6 +800,8 @@ class GlobalPlugin(NVDA_GlobalPlugin):
 			value=current,
 		)
 		dialog.CentreOnScreen()
+		# Showing the dialog puts the caret before the name; chosen, it is replaced by typing (F50).
+		wx.CallAfter(_select_text, dialog)
 		try:
 			if dialog.ShowModal() != wx.ID_OK:
 				return
@@ -806,24 +814,14 @@ class GlobalPlugin(NVDA_GlobalPlugin):
 			viewers.restore_name(viewer)
 		else:
 			viewers.rename(viewer, name)
-		# Translators: Announced when a viewer's new name is saved.
-		ui.message(_("Name saved"))
 
 	def _restore_viewer_name(self, viewer):
 		viewers.restore_name(viewer)
-		# Translators: Announced when a viewer is named again as on TikTok.
-		ui.message(_("Original name restored"))
 
 	def _ask_to_ignore(self, viewer):
 		def ignore(always):
 			def callback(payload=None):
 				viewers.ignore(viewer, always)
-				if always:
-					# Translators: Announced when a viewer's events are ignored in every live from now on.
-					ui.message(_("Always ignored"))
-				else:
-					# Translators: Announced when a viewer's events are ignored until this live ends.
-					ui.message(_("Ignored only in this live"))
 
 			return callback
 
@@ -856,13 +854,9 @@ class GlobalPlugin(NVDA_GlobalPlugin):
 
 	def _stop_ignoring(self, viewer):
 		viewers.stop_ignoring(viewer)
-		# Translators: Announced when a viewer's events are written, spoken and played again.
-		ui.message(_("No longer ignored"))
 
 	def _copy_profile_link(self, viewer):
-		if api.copyToClip(viewer.profile_link):
-			# Translators: Announced when the link to a viewer's TikTok profile is copied.
-			ui.message(_("Profile link copied"))
+		api.copyToClip(viewer.profile_link)
 
 	def _open_profile(self, viewer):
 		try:

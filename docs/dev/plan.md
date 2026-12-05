@@ -298,6 +298,7 @@ all 84 recorded, its field of length 0); the room title.
      its own (`ReturnCode.CUSTOM_1`, `CUSTOM_2`) and Cancel. Windows chose no
      item of the menu (the sandbox heard only "Context menu" until a Down
      arrow), so when the menu takes the focus the plugin's `event_gainFocus`
-     sends one Down arrow: NVDA says "Context menu", then "Rename... r", 0.25 s
-     after the key. After the menu or a dialog closes NVDA says the result
-     first ("Name saved"), then the window the focus goes back to.
+     sends one Down arrow, and the menu's own focus is not passed on to NVDA
+     (F49): NVDA says only "Rename... r". The commands say nothing of their
+     result (F51): a message was cut by the window NVDA says when the focus
+     goes back. The rename dialog opens with the name chosen (F50).

@@ -193,6 +193,15 @@ The add-on connects as an anonymous viewer; asked for two features on
   gives full access to the account and goes to the sign server. The user
   decided on 2026-10-14 not to make the feature. On the user's own live of
   2026-11-12 (1 h 42 min, streamed from TikTok LIVE Studio) no puzzle came.
+  On his live of 2026-12-12 evening, streamed from his phone and recorded
+  whole (20:17:38-21:17:39), the live was ended for the puzzle (he had expected
+  it to stop for one): no verification message reached the connection, only, exactly an
+  hour in, `WebcastControlMessage` `CONTROL_ACTION_STREAM_SUSPENDED` with
+  `extra.reasonNo` 3, a dialog "LIVE discontinued" / "Your LIVE was
+  discontinued due to inactivity." and `punishInfo` `punishType` "end_live",
+  `punishReason` "captcha". So from outside the puzzle shows only as the live
+  ending this way; the add-on said "The live has ended". When on the phone it
+  came is not known.
 
 ## Moderation
 

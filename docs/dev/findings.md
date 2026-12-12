@@ -406,7 +406,10 @@ are right.
   1894 lines (ziki_music's) for 75 s; the add-on's first append (01:51:26) went
   into the empty file, so only pCloud's view was old. The user read nothing
   in those 75 s. On 2026-12-12 a line was lost for good: visitors.txt "Koko
-  Ivanov 01:50:51" rolled back at 01:50:55 and never came back.
+  Ivanov 01:50:51" rolled back at 01:50:55 and never came back. Again that
+  evening (the add-on of 01:30, without the fix below): gifts.txt "Светла
+  Димова: 5 Rose 20:38:50" rolled back at 20:38:56 and never came back; it is
+  in events.txt.
   Fixed on 2026-12-12 at the user's poll (he keeps the files in pCloud; his
   idea was to keep everything in memory and compare at switching off; he chose
   comparing all the time): `store.py` keeps each file's text as written

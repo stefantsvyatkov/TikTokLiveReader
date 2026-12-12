@@ -161,6 +161,7 @@ def connect(username=None, on_connect=None, on_retry=None, on_fail=None, retry_c
 	if not final_user:
 		return
 
+	store.guard()
 	store.ensure_files_exist()
 	viewers.connecting(final_user)
 	if loaded.clear_on_start:
@@ -198,6 +199,7 @@ def disconnect():
 		pipeline.write_top_files()
 		# Written again for the final duration, also when nothing else changed.
 		pipeline.update_stats_file(force=True)
+		store.guard_a_while()
 		viewers.save_lines()
 	pipeline.like_manager.stop()
 	announcer.sound_manager.stop()

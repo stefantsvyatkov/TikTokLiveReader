@@ -389,7 +389,7 @@ are right.
   poll, the stats lines go viewers, duration, visitors, followers, comments,
   likes, shares, gifts, diamonds (before: duration sixth, gifts far from
   diamonds).
-- F46 Not fixed, at the user's word: pCloud Drive sometimes shows an older
+- F46 Fixed on 2026-12-12 (below). pCloud Drive sometimes shows an older
   copy of a file just written. On 2026-11-22, with the text files in
   `P:\Documents\TikTok live`, the file watcher saw six times, 5 to 45 s after a
   line was written, the file without its last line; five times the line came
@@ -405,7 +405,21 @@ are right.
   the files at connecting (01:50:09), events.txt read as the last session's
   1894 lines (ziki_music's) for 75 s; the add-on's first append (01:51:26) went
   into the empty file, so only pCloud's view was old. The user read nothing
-  in those 75 s.
+  in those 75 s. On 2026-12-12 a line was lost for good: visitors.txt "Koko
+  Ivanov 01:50:51" rolled back at 01:50:55 and never came back.
+  Fixed on 2026-12-12 at the user's poll (he keeps the files in pCloud; his
+  idea was to keep everything in memory and compare at switching off; he chose
+  comparing all the time): `store.py` keeps each file's text as written
+  (read from the file the first time, forgotten when the folder changes).
+  Appending first compares the file's size with what was written; a file not
+  as written gets the whole text from memory with the new line. While a
+  session runs and 2 minutes after it ends a thread compares every file every
+  5 s and writes again those not as written; then the memory is forgotten and
+  the files are the truth again (a file kept from before is read from the
+  folder). Navigation, the kept files' duplicate check, renaming and the
+  Backups copy read the memory, not pCloud's view; closing NVDA checks once
+  more. Only the size is compared: the older copies lacked lines.
+  `tests/test_store.py`.
 
 ## Not issues
 

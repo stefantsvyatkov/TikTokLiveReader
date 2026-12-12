@@ -182,6 +182,8 @@ class Navigation(PluginTest):
 		# F30: two lines written at the same moment once cut a line inside a character.
 		with open(store.path("comments.txt"), "ab") as handle:
 			handle.write(b"Bob: \xf0\x9f broken  10:00:00\nAlice: four  10:00:01\n")
+		# Read as a file kept from before: within a session what was written is read (F46).
+		store.forget()
 		p = self.plugin
 		p.script_lastItem(None)
 		self.assertSaid(r"^Alice: four  .* \(5 of 5\)$")

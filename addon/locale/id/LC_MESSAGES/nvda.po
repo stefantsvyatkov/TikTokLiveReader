@@ -529,18 +529,58 @@ msgstr "&Selalu"
 msgid "Ignore {name} only in this live or always?"
 msgstr "Abaikan {name} hanya di live ini atau selalu?"
 
-#. Translators: Name of the settings page listing the viewers ignored in every live.
-msgid "Ignored viewers"
-msgstr "Penonton yang diabaikan"
+#. Translators: Name of the settings page listing the viewers renamed and those ignored in every live.
+msgid "Viewers"
+msgstr "Penonton"
+
+#. Translators: Label of the list of viewers renamed (the host's name for them, then theirs on TikTok).
+msgid "Re&named"
+msgstr "Diganti &nama"
+
+#. Translators: Button giving the viewer chosen in the list of those renamed another name.
+msgid "Rena&me..."
+msgstr "&Ganti nama..."
 
 #. Translators: Label of the list of viewers ignored in every live (their names and handles).
-msgid "&Profiles"
-msgstr "&Profil"
+msgid "&Ignored"
+msgstr "&Diabaikan"
 
 #. Translators: Button that stops ignoring the viewer chosen in the list.
 msgid "&Remove"
 msgstr "&Hapus"
 
-#. Translators: The only line of the list of viewers ignored in every live when there are none.
+#. Translators: The only line of a list of viewers (renamed, or ignored in every live) when there are none.
 msgid "No viewers in the list"
 msgstr "Tidak ada penonton dalam daftar"
+
+#. Translators: A line of the list of viewers renamed. {name} is the host's name for them, {original} theirs on TikTok with their handle.
+msgid "{name} ({original})"
+msgstr "{name} ({original})"
+
+#. Translators: Button saving the settings, the viewers renamed and those ignored always into a file.
+msgid "E&xport settings..."
+msgstr "E&kspor pengaturan..."
+
+#. Translators: Button taking the settings and viewers from a file exported on this or another computer.
+msgid "&Import settings..."
+msgstr "&Impor pengaturan..."
+
+#. Translators: The kind of file shown when exporting or importing the settings.
+msgid "TikTok Live Reader settings"
+msgstr "Pengaturan TikTok Live Reader"
+
+#. Translators: Title of the dialog choosing the file the settings are exported to.
+msgid "Export settings"
+msgstr "Ekspor pengaturan"
+
+#. Translators: Shown when the settings cannot be written to the file chosen.
+msgid "The settings could not be saved to this file."
+msgstr "Pengaturan tidak dapat disimpan ke file ini."
+
+#. Translators: Title of the dialog choosing the file the settings are imported from.
+msgid "Import settings"
+msgstr "Impor pengaturan"
+
+#. Translators: Shown when the file chosen for importing holds no settings of the add-on.
+msgid "No TikTok Live Reader settings were found in this file."
+msgstr "Tidak ada pengaturan TikTok Live Reader yang ditemukan dalam file ini."

@@ -28,6 +28,11 @@ like the real client in 1.8, switching the add-on off does not end it (F1).
   `test_pipeline.py` or `test_plugin.py`, and the file is gone.)
 - `test_vendor.py` - `vendor.py` keeps the bundled libraries private (a small
   made-up lib in the temporary folder, and the add-on's own).
+- `test_viewers.py` - the viewer menu, renaming (also in the lines already
+  written) and ignoring.
+- `test_transfer.py` - the file of exported settings and viewers.
+- `test_store.py` - the text files kept as written while pCloud shows an older
+  copy (F46).
 
 The suite takes about 25 s (70 s before F27 was fixed: a 3 s freeze in every
 test that switched off a held session).
@@ -121,7 +126,13 @@ removes the earlier calls' run folders, so only the latest results stay. Changin
 `SandboxAgent.ps1` needs `-Stop` first (the running agent keeps its old copy).
 
 Per run the agent mutes every playback device of the sandbox (no run without
-it: the sandbox's sound reaches the host), makes a portable NVDA of the
+it: the sandbox's sound reaches the host). Silence: since 2026-12-12
+`Run-Sandbox.ps1` also holds the sandbox's sessions in the host's own mixer
+at volume 0, muted, as it starts and every second of a run (BST Radio's
+shared `Sandbox.psm1`, 3530c61: on 2026-12-11 JAWS in its sandbox was heard
+on the mini PC, having turned the device muted inside back on); a session
+found unmuted is written to the run's `host-audio.txt`. The agent then
+makes a portable NVDA of the
 requested version once (`C:\NVDA\<version>`) and starts it with a fresh
 configuration: silent synthesizer, no welcome or update dialogs, log level 12,
 the staged add-on copied into the add-ons folder, and `tiktokLiveReader.ini`
@@ -261,7 +272,17 @@ a stats line about nobody, Applications after NVDA+t opening the program's own
 menu; then that the files have Alice's later comments under her new name and
 nothing of Bob or Carol after they were ignored, and on the settings page
 "Ignored viewers" that Carol is listed ("Profiles" list) and Remove leaves "No
-viewers in the list" and takes her out on OK. Every window is measured within
+viewers in the list" and takes her out on OK. Since 2026-12-12 (plan item 7)
+her comment already written is checked to carry the new name at once, the menu
+is found on "Sister: hello", and the settings part goes to the page "Viewers":
+the "Renamed" list with "Sister (Alice, @alice)", Rename... to "Big sister",
+Restore original name leaving "No viewers in the list", the "Ignored" list with
+Carol and Remove; Cancel keeps both lists as they were; the same with OK keeps
+"Big sister" and every line of hers in comments.txt carries it. Then Export
+settings... writes a file with the settings and the names, Import settings...
+refuses a file of no settings with a message and takes one of other settings:
+on OK its user name and retry count are kept, its folder (Z:\Nowhere) is not,
+and its renamed and ignored viewers are added to those there. Every window is measured within
 40 px of the middle of the screen: the menu (the visible `#32768` window), the
 rename dialog, the question, the question about clearing the files, the
 settings and both folder dialogs (Browse...). `viewers-bg` does the same in
@@ -271,7 +292,8 @@ updating and stood in the foreground (F48). `viewers-live` (`-Recording ""`, the
 `artifacts\sandbox\fixtures\live-user.txt`) sets that user in the settings,
 renames the last comment's viewer and ignores the one before, copies a link,
 presses NVDA+t every 5 s for 90 s, and checks the files against
-`tiktokLiveReader-lines.json`.
+`tiktokLiveReader-lines.json` (since 2026-12-12 every line of the renamed
+viewer, the earlier ones too).
 
 The first sandbox run (2026-11-30, 2026.3) found the menu opening with no item
 chosen ("Context menu" alone until a Down arrow); since the fix NVDA says
@@ -297,6 +319,19 @@ scenarios passed on the three versions (777 steps; `viewers` 68 and
 `viewers-bg` 51 each; stress 22 of 22, median 0.13 s, 152-161 MB before and
 231-237 MB after), and `viewers-live` on wahanfx on all three (29-30 steps
 each, NVDA 18 of 18 in at most 0.14 s, nothing in the log).
+
+On 2026-12-12 (plan item 7 and F46) the first full run passed but for the
+file dialogs of Export and Import, 132 and 57 px off the middle (154 and 17 for
+Export on 2026.2 and 2026.3), measured as they showed. Whether Windows moved
+them back after the add-on centered them or the step measured too early is not
+known: `popup.center_when_shown` now keeps a dialog in the middle for a second
+after it shows, and the step measures it as it shows (always the old place)
+and 1.5 s later, as the folder dialogs are. The second full run
+(with F46's memory of the files) had them at (0, 0) and passed but for one
+line, "Alice: alice 2", written with her old name just after the rename on
+2026.2 (plan item 7); after that fix `viewers` and `viewers-bg` passed on the
+three versions (516 steps). Every run's `host-audio.txt` found nothing of the
+sandbox unmuted in the host's mixer.
 
 On the host (2026-11-30) the add-on's session, with tests/support for NVDA,
 ran twice on two real lives at once (angels_venus, wahanfx; 6 and 10 minutes,

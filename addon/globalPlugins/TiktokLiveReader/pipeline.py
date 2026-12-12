@@ -171,15 +171,26 @@ def _one_line(text):
 	return LINE_BREAKS.sub(" ", str(text)).strip()
 
 
-def _note(line, person):
-	"""The viewer menu finds ``person`` from ``line``."""
+_NAME_MARK = ""
+
+
+def _with_name(template, name, **values):
+	"""``template`` formatted with the person's ``name``, and where the name begins
+	in it: a translation may put it anywhere."""
+	marked = template.format(name=_NAME_MARK, **values)
+	return marked.replace(_NAME_MARK, name), marked.find(_NAME_MARK)
+
+
+def _note(line, person, shown=None, at=0):
+	"""The viewer menu finds ``person`` from ``line``, which names them ``shown``
+	from ``at`` on (renaming them names them anew there)."""
 	if person is not None:
-		viewers.note(line, person, _original_name(_display_name(person), person))
+		viewers.note(line, person, _original_name(_display_name(person), person), shown, at)
 
 
-def _write(name, line, person):
+def _write(name, line, person, shown=None, at=0):
 	store.append(name, line)
-	_note(line, person)
+	_note(line, person, shown, at)
 
 
 def _nickname(person, default):
@@ -321,17 +332,17 @@ def write_top_files():
 			ranked = _ranked(counts)
 			lines = [line.format(user=user, count=count) for user, count, _person in ranked]
 			store.write(name, "".join(text + "\n" for text in lines))
-			for text, (_user, _count, person) in zip(lines, ranked):
-				_note(text, person)
+			for text, (user, _count, person) in zip(lines, ranked):
+				_note(text, person, user)
 	except OSError:
 		log.debugWarning("TikTok Live Reader: writing the top lists", exc_info=True)
 
 
-def _log_to_events(log_text, person=None):
+def _log_to_events(log_text, person=None, shown=None, at=0):
 	if log_text.rsplit("  ", 1)[0] in _events_logged_before:
 		return
 	try:
-		_write(store.EVENTS, log_text, person)
+		_write(store.EVENTS, log_text, person, shown, at)
 	except OSError:
 		log.debugWarning("TikTok Live Reader: writing the events file", exc_info=True)
 
@@ -359,11 +370,11 @@ def _report_likes(key, count):
 	likes_word = _("like") if count == 1 else _("likes")
 	log_line = f"{user}: {count} {likes_word}  {_now()}"
 	try:
-		_write(store.LIKES, log_line, person)
+		_write(store.LIKES, log_line, person, user)
 	except OSError:
 		log.debugWarning("TikTok Live Reader: writing the likes file", exc_info=True)
 	if _settings.events.get("likes", False):
-		_log_to_events(log_line, person)
+		_log_to_events(log_line, person, user)
 	_announce("likes", f"{user}: {count} {likes_word}")
 
 
@@ -386,9 +397,9 @@ def _on_comment(event):
 	total_comments += 1
 	if viewers.ignored(event.user):
 		return
-	_write(store.COMMENTS, log_line, event.user)
+	_write(store.COMMENTS, log_line, event.user, nickname)
 	if _settings.events.get("comments", True):
-		_log_to_events(log_line, event.user)
+		_log_to_events(log_line, event.user, nickname)
 	_announce("comments", user_comment)
 
 
@@ -406,11 +417,11 @@ def _on_follow(event):
 		update_stats_file()
 		return
 	name = _clean_name(event.user.nickname, event.user)
-	_write(store.FOLLOWERS, f"{name}  {_now()}", event.user)
+	_write(store.FOLLOWERS, f"{name}  {_now()}", event.user, name)
 	# Translators: Announced when a new user follows the streamer. {name} is the user's name.
-	speak_msg = _("New follower: {name}").format(name=name)
+	speak_msg, at = _with_name(_("New follower: {name}"), name)
 	if _settings.events.get("followers", False):
-		_log_to_events(f"{speak_msg}  {_now()}", event.user)
+		_log_to_events(f"{speak_msg}  {_now()}", event.user, name, at)
 	_announce("followers", speak_msg)
 	update_stats_file()
 
@@ -440,9 +451,9 @@ def _on_gift(event):
 		return
 	speak_msg = f"Gift: {display_name}: {count} {name}"
 	log_msg = f"{speak_msg}  {_now()}"
-	_write(store.GIFTS, f"{display_name}: {count} {name}  {_now()}", event.user)
+	_write(store.GIFTS, f"{display_name}: {count} {name}  {_now()}", event.user, display_name)
 	if _settings.events.get("gifts", False):
-		_log_to_events(log_msg, event.user)
+		_log_to_events(log_msg, event.user, display_name, len("Gift: "))
 	_announce("gifts", speak_msg)
 	update_stats_file()
 
@@ -476,18 +487,18 @@ def _on_share(event):
 	display_name = _clean_name(event.user.nickname, event.user)
 	if event.repost:
 		# Translators: Announced when a user reposts the live, showing it to their followers. {name} is the user's name.
-		msg = _("{name} reposted the live").format(name=display_name)
+		msg, at = _with_name(_("{name} reposted the live"), display_name)
 	else:
 		# Translators: Announced when a user shares the live stream. {name} is the user's name.
-		msg = _("{name} shared the live").format(name=display_name)
+		msg, at = _with_name(_("{name} shared the live"), display_name)
 	global total_shares
 	total_shares += 1
 	update_stats_file()
 	if viewers.ignored(event.user):
 		return
-	_write(store.SHARES, f"{msg}  {_now()}", event.user)
+	_write(store.SHARES, f"{msg}  {_now()}", event.user, display_name, at)
 	if _settings.events.get("shares", False):
-		_log_to_events(f"{msg}  {_now()}", event.user)
+		_log_to_events(f"{msg}  {_now()}", event.user, display_name, at)
 	_announce("shares", msg)
 
 
@@ -496,19 +507,21 @@ def _on_join(event):
 	_track_user(event.user)
 
 	display_name = _clean_name(_nickname(event.user, "someone"), event.user)
-	if display_name in visitors:
+	# By the viewer, not the name: renamed in the live, they are no new visitor.
+	visitor = viewers.key_of(event.user) or display_name
+	if visitor in visitors:
 		return
-	visitors.add(display_name)
+	visitors.add(visitor)
 
 	total_viewers = len(visitors)
 	if viewers.ignored(event.user):
 		update_stats_file()
 		return
-	_write(store.VISITORS, f"{display_name}  {_now()}", event.user)
+	_write(store.VISITORS, f"{display_name}  {_now()}", event.user, display_name)
 	if _settings.events.get("visitors", False):
 		# Translators: Announced when a user joins the live stream. {name} is the user's name.
-		msg = _("{name} joined").format(name=display_name)
-		_log_to_events(f"{msg}  {_now()}", event.user)
+		msg, at = _with_name(_("{name} joined"), display_name)
+		_log_to_events(f"{msg}  {_now()}", event.user, display_name, at)
 	msg = _("{name} joined").format(name=display_name)
 	_announce("visitors", msg)
 	update_stats_file()
@@ -660,10 +673,10 @@ def _report_request(user_name, person=None):
 	_prune_timestamps(_requests_log, 10.0)
 
 	# Translators: Announced when someone requests to join the live stream. {name} is the user's name.
-	speak_msg = _("Guest request: {name}").format(name=user_name)
-	_write(store.REQUESTS, f"{user_name}  {_now()}", person)
+	speak_msg, at = _with_name(_("Guest request: {name}"), user_name)
+	_write(store.REQUESTS, f"{user_name}  {_now()}", person, user_name)
 	if _settings.events.get("requests", True):
-		_log_to_events(f"{speak_msg}  {_now()}", person)
+		_log_to_events(f"{speak_msg}  {_now()}", person, user_name, at)
 	_announce("requests", speak_msg)
 
 
@@ -672,9 +685,9 @@ def _on_fan_club(event):
 		return
 	name = _clean_name(_display_name(event.user), event.user)
 	# Translators: Written to the events file and announced when someone joins the host's fan club. {name} is their name, {number} their place in the fan club.
-	msg = _("{name} became fan number {number}").format(name=name, number=event.number)
+	msg, at = _with_name(_("{name} became fan number {number}"), name, number=event.number)
 	if _settings.events.get("fan_club", True):
-		_log_to_events(f"{msg}  {_now()}", event.user)
+		_log_to_events(f"{msg}  {_now()}", event.user, name, at)
 	_announce("fan_club", msg)
 
 

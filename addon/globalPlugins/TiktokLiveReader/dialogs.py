@@ -7,9 +7,10 @@ from pathlib import Path
 
 import ui
 import wx
+from gui import message
 from logHandler import log
 
-from . import announcer, popup, settings
+from . import announcer, popup, settings, transfer, viewers
 from .i18n import _
 
 USER_NAME = re.compile(r"^[a-zA-Z0-9_\.\-]+$")
@@ -17,6 +18,44 @@ USER_NAME = re.compile(r"^[a-zA-Z0-9_\.\-]+$")
 
 def clean_user_name(text):
 	return text.strip().lstrip("@")
+
+
+def _select_text(dialog):
+	for child in dialog.GetChildren():
+		if isinstance(child, wx.TextCtrl):
+			child.SelectAll()
+
+
+def ask_new_name(parent, viewer, current):
+	"""The name the host types for ``viewer`` (one space between words), None when
+	canceled or left empty; ``current`` is offered, chosen."""
+	dialog = wx.TextEntryDialog(
+		parent,
+		# Translators: Label of the field for a viewer's new name. {name} is their name as on TikTok.
+		_("New name for {name}").format(name=viewer.label()),
+		# Translators: Title of the dialog renaming a viewer.
+		_("Rename viewer"),
+		value=current,
+	)
+	dialog.CentreOnScreen()
+	# Showing the dialog puts the caret before the name; chosen, it is replaced by typing (F50).
+	wx.CallAfter(_select_text, dialog)
+	try:
+		if dialog.ShowModal() != wx.ID_OK:
+			return None
+		return " ".join(dialog.GetValue().split()) or None
+	finally:
+		dialog.Destroy()
+
+
+def _show_error(parent, text, title):
+	buttons = (message.DefaultButton.OK.value._replace(defaultFocus=True, fallbackAction=True),)
+	message.MessageDialog(parent, text, title, message.DialogType.ERROR, buttons=buttons).ShowModal()
+
+
+def _wildcard():
+	# Translators: The kind of file shown when exporting or importing the settings.
+	return _("TikTok Live Reader settings") + " (*.json)|*.json"
 
 
 def _add_event_checkboxes(parent, sizer, values):
@@ -41,7 +80,10 @@ def _add_event_checkboxes(parent, sizer, values):
 
 
 class SettingsDialog(wx.Dialog):
-	def __init__(self, parent, current, ignored=()):
+	"""``ignored`` the viewers ignored always, ``names`` the names the host gave
+	(as viewers.names gives them); what changes in them is kept with OK."""
+
+	def __init__(self, parent, current, ignored=(), names=None):
 		super().__init__(parent, title=_("TikTok Live Reader Settings"))
 		self._learning_thread = None
 		self._stop_learning = threading.Event()
@@ -51,7 +93,7 @@ class SettingsDialog(wx.Dialog):
 		auto_speak = wx.Panel(notebook)
 		sounds = wx.Panel(notebook)
 		recording = wx.Panel(notebook)
-		ignored_page = wx.Panel(notebook)
+		viewers_page = wx.Panel(notebook)
 
 		self._build_general(general, current)
 		sizer = wx.BoxSizer(wx.VERTICAL)
@@ -60,7 +102,7 @@ class SettingsDialog(wx.Dialog):
 		self._build_sounds(sounds, current)
 		self._build_auto_speak(auto_speak, current)
 		self._build_recording(recording, current)
-		self._build_ignored(ignored_page, ignored)
+		self._build_viewers(viewers_page, ignored, names or {})
 
 		notebook.AddPage(general, _("General"))
 		notebook.AddPage(events, _("Events"))
@@ -68,8 +110,8 @@ class SettingsDialog(wx.Dialog):
 		notebook.AddPage(sounds, _("Sounds"))
 		# Translators: Name of the settings page about recording lives.
 		notebook.AddPage(recording, _("Live recordings"))
-		# Translators: Name of the settings page listing the viewers ignored in every live.
-		notebook.AddPage(ignored_page, _("Ignored viewers"))
+		# Translators: Name of the settings page listing the viewers renamed and those ignored in every live.
+		notebook.AddPage(viewers_page, _("Viewers"))
 
 		top = wx.BoxSizer(wx.VERTICAL)
 		top.Add(notebook, 1, wx.EXPAND | wx.ALL, 5)
@@ -112,6 +154,15 @@ class SettingsDialog(wx.Dialog):
 		self.backup_sessions.SetValue(current.backup_sessions)
 		retry_label = wx.StaticText(panel, label=_("Connection &retry count"))
 		self.retry_count = wx.SpinCtrl(panel, value=str(current.retry_count), min=1, max=10)
+		transfer_row = wx.BoxSizer(wx.HORIZONTAL)
+		# Translators: Button saving the settings, the viewers renamed and those ignored always into a file.
+		self.export = wx.Button(panel, label=_("E&xport settings..."))
+		# Translators: Button taking the settings and viewers from a file exported on this or another computer.
+		self.import_ = wx.Button(panel, label=_("&Import settings..."))
+		transfer_row.Add(self.export, flag=wx.RIGHT, border=5)
+		transfer_row.Add(self.import_)
+		self.export.Bind(wx.EVT_BUTTON, self._on_export)
+		self.import_.Bind(wx.EVT_BUTTON, self._on_import)
 
 		sizer.Add(user_label, flag=wx.ALL, border=5)
 		sizer.Add(self.user, flag=wx.EXPAND | wx.ALL, border=5)
@@ -122,6 +173,7 @@ class SettingsDialog(wx.Dialog):
 		sizer.Add(self.backup_sessions, flag=wx.ALL, border=5)
 		sizer.Add(retry_label, flag=wx.ALL, border=5)
 		sizer.Add(self.retry_count, flag=wx.ALL, border=5)
+		sizer.Add(transfer_row, flag=wx.ALL, border=5)
 		panel.SetSizer(sizer)
 
 	def _build_sounds(self, panel, current):
@@ -221,45 +273,205 @@ class SettingsDialog(wx.Dialog):
 		sizer.Add(folder_row, flag=wx.EXPAND | wx.ALL, border=5)
 		panel.SetSizer(sizer)
 
-	def _build_ignored(self, panel, ignored):
-		self._ignored = list(ignored)
+	def _build_viewers(self, panel, ignored, names):
+		self._ignored = sorted(ignored, key=lambda viewer: viewer.label().casefold())
+		self._names = {key: dict(entry) for key, entry in names.items()}
 		sizer = wx.BoxSizer(wx.VERTICAL)
+		# Translators: Label of the list of viewers renamed (the host's name for them, then theirs on TikTok).
+		renamed_label = wx.StaticText(panel, label=_("Re&named"))
+		self.renamed_list = wx.ListBox(panel, size=(400, 150))
+		buttons = wx.BoxSizer(wx.HORIZONTAL)
+		# Translators: Button giving the viewer chosen in the list of those renamed another name.
+		self.rename = wx.Button(panel, label=_("Rena&me..."))
+		# Translators: Button naming the viewer chosen in the list of those renamed again as on TikTok.
+		self.restore = wx.Button(panel, label=_("Restore &original name"))
+		buttons.Add(self.rename, flag=wx.RIGHT, border=5)
+		buttons.Add(self.restore)
+		self.rename.Bind(wx.EVT_BUTTON, self._on_rename)
+		self.restore.Bind(wx.EVT_BUTTON, self._on_restore)
 		# Translators: Label of the list of viewers ignored in every live (their names and handles).
-		label = wx.StaticText(panel, label=_("&Profiles"))
-		self.ignored_list = wx.ListBox(panel, size=(400, 200))
+		ignored_label = wx.StaticText(panel, label=_("&Ignored"))
+		self.ignored_list = wx.ListBox(panel, size=(400, 150))
 		# Translators: Button that stops ignoring the viewer chosen in the list.
 		self.remove_ignored = wx.Button(panel, label=_("&Remove"))
 		self.remove_ignored.Bind(wx.EVT_BUTTON, self._on_remove_ignored)
+		self._fill_renamed()
 		self._fill_ignored()
-		sizer.Add(label, flag=wx.LEFT | wx.RIGHT | wx.TOP, border=5)
+		sizer.Add(renamed_label, flag=wx.LEFT | wx.RIGHT | wx.TOP, border=5)
+		sizer.Add(self.renamed_list, 1, flag=wx.EXPAND | wx.ALL, border=5)
+		sizer.Add(buttons, flag=wx.ALL, border=5)
+		sizer.Add(ignored_label, flag=wx.LEFT | wx.RIGHT | wx.TOP, border=5)
 		sizer.Add(self.ignored_list, 1, flag=wx.EXPAND | wx.ALL, border=5)
 		sizer.Add(self.remove_ignored, flag=wx.ALL, border=5)
 		panel.SetSizer(sizer)
 
-	def _fill_ignored(self, selection=0):
-		"""The viewers in the list, or a line saying there are none (an empty list
-		is "unknown" to NVDA)."""
-		if self._ignored:
-			self.ignored_list.Set([viewer.label() for viewer in self._ignored])
-			self.ignored_list.SetSelection(min(selection, len(self._ignored) - 1))
+	def _renamed(self):
+		"""The viewers renamed as the list shows them, by their new names: (viewer, name)."""
+		people = [
+			(viewers.Viewer(key, entry.get("name", ""), entry.get("handle", "")), entry["custom"])
+			for key, entry in self._names.items()
+		]
+		return sorted(people, key=lambda item: item[1].casefold())
+
+	@staticmethod
+	def _fill(listbox, lines, selection, buttons):
+		"""``lines`` in ``listbox``, or a line saying there are none (an empty list
+		is "unknown" to NVDA); the buttons on only when there are some."""
+		if lines:
+			listbox.Set(lines)
+			listbox.SetSelection(min(selection, len(lines) - 1))
 		else:
-			# Translators: The only line of the list of viewers ignored in every live when there are none.
-			self.ignored_list.Set([_("No viewers in the list")])
-			self.ignored_list.SetSelection(0)
-		self.remove_ignored.Enable(bool(self._ignored))
+			# Translators: The only line of a list of viewers (renamed, or ignored in every live) when there are none.
+			listbox.Set([_("No viewers in the list")])
+			listbox.SetSelection(0)
+		for button in buttons:
+			button.Enable(bool(lines))
+
+	def _fill_renamed(self, selection=0):
+		lines = []
+		for viewer, name in self._renamed():
+			original = (
+				f"{viewer.name}, @{viewer.handle}"
+				if viewer.handle and viewer.handle != viewer.name
+				else viewer.name
+			)
+			# Translators: A line of the list of viewers renamed. {name} is the host's name for them, {original} theirs on TikTok with their handle.
+			lines.append(_("{name} ({original})").format(name=name, original=original))
+		self._fill(self.renamed_list, lines, selection, (self.rename, self.restore))
+
+	def _fill_ignored(self, selection=0):
+		self._fill(
+			self.ignored_list, [viewer.label() for viewer in self._ignored], selection, (self.remove_ignored,)
+		)
+
+	def _chosen_renamed(self):
+		index = self.renamed_list.GetSelection()
+		people = self._renamed()
+		return people[index] if people and 0 <= index < len(people) else (None, None)
+
+	def _on_rename(self, evt):
+		viewer, current = self._chosen_renamed()
+		if viewer is None:
+			return
+		name = ask_new_name(self, viewer, current)
+		if not name or name == current:
+			return
+		if name == viewer.name:
+			self._on_restore(evt)
+			return
+		self._names[viewer.key]["custom"] = name
+		keys = [person.key for person, _name in self._renamed()]
+		self._fill_renamed(keys.index(viewer.key))
+
+	def _on_restore(self, evt):
+		viewer, _current = self._chosen_renamed()
+		if viewer is None:
+			return
+		index = self.renamed_list.GetSelection()
+		del self._names[viewer.key]
+		# The focus goes back to the list before the buttons can turn off under it.
+		self.renamed_list.SetFocus()
+		self._fill_renamed(index)
 
 	def _on_remove_ignored(self, evt):
 		index = self.ignored_list.GetSelection()
 		if not self._ignored or index == wx.NOT_FOUND:
 			return
 		del self._ignored[index]
-		# The focus goes back to the list before the button can turn off under it.
 		self.ignored_list.SetFocus()
 		self._fill_ignored(index)
 
 	def kept_ignored(self):
-		"""The keys of the viewers still to be ignored always."""
-		return [viewer.key for viewer in self._ignored]
+		"""The viewers to be ignored always."""
+		return list(self._ignored)
+
+	def chosen_names(self):
+		"""The names the host gave, as viewers.names gives them."""
+		return {key: dict(entry) for key, entry in self._names.items()}
+
+	def _on_export(self, evt):
+		# Translators: Title of the dialog choosing the file the settings are exported to.
+		title = _("Export settings")
+		with wx.FileDialog(
+			self,
+			title,
+			defaultDir=str(Path.home() / "Documents"),
+			defaultFile=transfer.DEFAULT_FILE_NAME,
+			wildcard=_wildcard(),
+			style=wx.FD_SAVE | wx.FD_OVERWRITE_PROMPT,
+		) as chooser:
+			popup.center_when_shown(title, popup.screen_center(self.GetHandle()))
+			if chooser.ShowModal() != wx.ID_OK:
+				return
+			path = chooser.GetPath()
+		ignored = {viewer.key: {"name": viewer.name, "handle": viewer.handle} for viewer in self._ignored}
+		try:
+			transfer.write(path, self.chosen_settings(), self.chosen_names(), ignored)
+		except OSError:
+			log.warning("TikTok Live Reader: exporting the settings", exc_info=True)
+			# Translators: Shown when the settings cannot be written to the file chosen.
+			_show_error(self, _("The settings could not be saved to this file."), title)
+
+	def _on_import(self, evt):
+		# Translators: Title of the dialog choosing the file the settings are imported from.
+		title = _("Import settings")
+		with wx.FileDialog(
+			self,
+			title,
+			defaultDir=str(Path.home() / "Documents"),
+			wildcard=_wildcard(),
+			style=wx.FD_OPEN | wx.FD_FILE_MUST_EXIST,
+		) as chooser:
+			popup.center_when_shown(title, popup.screen_center(self.GetHandle()))
+			if chooser.ShowModal() != wx.ID_OK:
+				return
+			path = chooser.GetPath()
+		try:
+			chosen, names, ignored = transfer.read(path)
+		except transfer.NotSettings:
+			log.debugWarning("TikTok Live Reader: importing the settings", exc_info=True)
+			# Translators: Shown when the file chosen for importing holds no settings of the add-on.
+			_show_error(self, _("No TikTok Live Reader settings were found in this file."), title)
+			return
+		self._show_settings(chosen)
+		self._names.update(names)
+		known = {viewer.key for viewer in self._ignored}
+		self._ignored += [
+			viewers.Viewer(key, entry["name"], entry["handle"])
+			for key, entry in ignored.items()
+			if key not in known
+		]
+		self._ignored.sort(key=lambda viewer: viewer.label().casefold())
+		self._fill_renamed()
+		self._fill_ignored()
+
+	def _show_settings(self, chosen):
+		"""Put imported settings in the controls; a folder this computer has not keeps its own."""
+		self.user.SetValue(chosen.username)
+		for field, folder in (
+			(self.destination, chosen.text_files_destination),
+			(self.recordings_folder, chosen.recordings_folder),
+		):
+			if Path(folder).is_dir():
+				field.SetValue(folder)
+		for checks, values in (
+			(self.event_checks, chosen.events),
+			(self.auto_speak_checks, chosen.auto_speak),
+			(self.sound_checks, chosen.sounds),
+		):
+			for key, check in checks.items():
+				check.SetValue(bool(values.get(key, settings.DEFAULT_EVENT_PREFS[key])))
+		self.auto_speak.SetValue(chosen.auto_speak_enabled)
+		self.clear_on_start.SetValue(chosen.clear_on_start)
+		self.clean_usernames.SetValue(chosen.clean_usernames)
+		self.backup_sessions.SetValue(chosen.backup_sessions)
+		self.retry_count.SetValue(chosen.retry_count)
+		self.play_sounds.SetValue(chosen.play_sounds)
+		self.volume.SetValue(chosen.volume)
+		self.record_on_connect.SetValue(chosen.record_on_connect)
+		self.record_quality.SetSelection(settings.RECORDING_QUALITIES.index(chosen.record_quality))
+		self._on_toggle_sounds(None)
+		self._on_toggle_auto_speak(None)
 
 	def _choose_folder(self, field, default, title):
 		folder = field.GetValue()

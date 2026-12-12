@@ -24,9 +24,12 @@ Store. The user is Bulgarian; answer in Bulgarian and address them with "ти".
   ones), `pipeline.py` what is done with each event (duplicate checks, lines,
   counters, announcements),
   `settings.py` the `Settings` object and `tiktokLiveReader.ini`, `store.py`
-  the session's text files (every read and write of them), `announcer.py`
+  the session's text files (every read and write of them, kept in memory too
+  and written again when pCloud shows an older copy, F46), `announcer.py`
   sounds and speech (the speech buffer, its reader, the sound queue),
-  `likes.py` each person's likes summed until a 10 s pause, `i18n.py` the
+  `likes.py` each person's likes summed until a 10 s pause, `viewers.py` the
+  viewers renamed and ignored and which viewer each line is about,
+  `transfer.py` the settings and viewers exported and imported, `i18n.py` the
   one `_` every module imports, `vendor.py` keeps `lib/` private, the
   bundled TikTokLive 7.0.1 and its dependencies, built by
   `tools/build_lib.py`).

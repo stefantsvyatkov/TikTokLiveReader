@@ -842,8 +842,16 @@ def scenario_viewers(run, language="en"):
 	renamed_at = now()
 	press_unsaid(run, "enter", "nothing said of the new name")
 	run.check("typing replaced the name", custom_names(run) == ["Sister"], repr(custom_names(run)))
+	comments = text_lines(run, "comments.txt")
+	run.check(
+		"her lines already written carry the new name",
+		comments[:1]
+		and comments[0].startswith("Sister: hello  ")
+		and not any(line.startswith("Alice:") for line in comments),
+		repr(comments[:4]),
+	)
 
-	viewer_menu(run, "control+shift+home", r"^Alice: hello  ", "Alice again", menu)
+	viewer_menu(run, "control+shift+home", r"^Sister: hello  ", "Alice again", menu)
 	run.press_and_hear("down", f"^{menu['restore']}", "Restore the original name after renaming")
 	press("escape")
 	time.sleep(1)
@@ -869,7 +877,7 @@ def scenario_viewers(run, language="en"):
 	time.sleep(1)
 
 	# Renamed, Alice's menu has Restore original name second.
-	viewer_menu(run, "control+shift+home", r"^Alice: hello  ", "Alice for the link", menu)
+	viewer_menu(run, "control+shift+home", r"^Sister: hello  ", "Alice for the link", menu)
 	for _item in range(2):
 		press("down")
 		time.sleep(0.3)
@@ -880,7 +888,7 @@ def scenario_viewers(run, language="en"):
 
 	if language == "en":
 		before = browsers()
-		viewer_menu(run, "control+shift+home", r"^Alice: hello  ", "Alice for the browser", menu)
+		viewer_menu(run, "control+shift+home", r"^Sister: hello  ", "Alice for the browser", menu)
 		for _item in range(3):
 			press("down")
 			time.sleep(0.3)
@@ -894,7 +902,7 @@ def scenario_viewers(run, language="en"):
 		subprocess.run(["taskkill", "/IM", "msedge.exe", "/F"], capture_output=True)
 		time.sleep(2)
 
-	run.press_and_hear("control+shift+home", r"^Alice: hello  ", "Alice's line before another key")
+	run.press_and_hear("control+shift+home", r"^Sister: hello  ", "Alice's line before another key")
 	press("nvda+t")
 	time.sleep(1)
 	run.mark = len(run.log.speech())
@@ -930,7 +938,7 @@ def scenario_viewers(run, language="en"):
 	run.check(
 		"Alice's later comments carry her new name",
 		any(line.startswith("Sister: alice") for line in late)
-		and not any(line.startswith("Alice:") for line in late),
+		and not any(line.startswith("Alice:") for line in comments),
 		repr(late[:6]),
 	)
 	bob_late = [line for line in comments if line.startswith("Bob:") and stamp(line) > ignored_at]
@@ -963,16 +971,144 @@ def scenario_viewers(run, language="en"):
 		time.sleep(1.5)
 		press("escape")
 		time.sleep(1)
-		run.press_and_hear("control+tab", r"^Profiles\s+list", "the page of the viewers ignored")
-		run.hear(r"Carol \(@carol\)", "Carol in the list", timeout=3)
+		run.press_and_hear("control+tab", r"^Renamed\s+list", "the Viewers page, on those renamed")
+		run.hear(r"Sister \(Alice, @alice\)", "Sister in it with her name on TikTok", timeout=3)
+		rename_in_settings(run, "Big sister")
+		run.press_and_hear("shift+tab", r"Big sister \(Alice, @alice\)", "the list has her new name")
+		tab_to(run, r"^Restore original name\s+button", "the Restore button", limit=2)
+		run.press_and_hear("space", r"No viewers in the list", "restored, the list says it is empty")
+		run.press_and_hear("tab", r"^Ignored\s+list", "the list of those ignored, the buttons off")
+		run.hear(r"Carol \(@carol\)", "Carol in it", timeout=3)
 		run.press_and_hear("tab", r"^Remove\s+button", "the Remove button")
 		run.press_and_hear("space", r"^No viewers in the list", "the list says it is empty")
+		press("escape")
+		time.sleep(1.5)
+		data = config_file(run, "tiktokLiveReader-viewers.json")
+		run.check(
+			"Cancel keeps the names and those ignored",
+			custom_names(run) == ["Sister"] and len(data.get("ignored") or {}) == 1,
+			repr(data),
+		)
+	if language == "en" and open_dialog(run, "the settings again"):
+		for _page in range(4):
+			press("control+tab")
+			time.sleep(0.3)
+		run.press_and_hear("control+tab", r"^Renamed\s+list", "the Viewers page again")
+		rename_in_settings(run, "Big sister")
+		tab_to(run, r"^Remove\s+button", "the Remove button again", limit=4)
+		run.press_and_hear("space", r"^No viewers in the list", "Carol out of the list")
 		press("enter")
 		time.sleep(1.5)
 		data = config_file(run, "tiktokLiveReader-viewers.json")
 		run.check("nobody ignored always any more", data.get("ignored") == {}, repr(data))
-	run.check("the new name is kept", custom_names(run) == ["Sister"], repr(custom_names(run)))
+		run.check("OK keeps the new name", custom_names(run) == ["Big sister"], repr(custom_names(run)))
+		comments = text_lines(run, "comments.txt")
+		hers = [line for line in comments if re.match(r"(Alice|Sister|Big sister): ", line)]
+		run.check(
+			"every line of hers carries it",
+			bool(hers) and all(line.startswith("Big sister: ") for line in hers),
+			repr([line for line in hers if not line.startswith("Big sister: ")][:5]),
+		)
+		export_and_import(run)
+	else:
+		run.check("the new name is kept", custom_names(run) == ["Sister"], repr(custom_names(run)))
 	run.end_stream()
+
+
+def rename_in_settings(run, name):
+	"""From the list of those renamed: Rename, a new name typed over the old, Enter."""
+	run.press_and_hear("tab", r"^Rename\.\.\.\s+button", "the Rename button")
+	run.press_and_hear("space", r"Rename viewer", "its rename dialog")
+	run.hear(r"New name for Alice \(@alice\)", "for Alice", timeout=3)
+	time.sleep(0.5)
+	type_text(name)
+	run.press_and_hear("enter", r"Rename\.\.\.\s+button", "back on Rename")
+
+
+def file_dialog(run, title, path, expect, what):
+	"""From the button on the General page: its file dialog, ``path`` typed over
+	the name there, Enter, and ``expect`` heard after (the focus back on the
+	button, or a message)."""
+	# Not "Export settings... button", the button itself.
+	run.press_and_hear("space", rf"^{title}(?!\.)", f"the {title} dialog")
+	# Measured when it shows and 1.5 s later, as the folder dialogs are.
+	started = time.monotonic()
+	first = offset_from_center(title)
+	while first is None and time.monotonic() - started < 8:
+		time.sleep(0.05)
+		first = offset_from_center(title)
+	time.sleep(1.5)
+	check_centered(run, title, f"the {title} dialog in the middle (when it showed: {first})")
+	press("control+a")
+	type_text(str(path))
+	time.sleep(0.5)
+	return run.press_and_hear("enter", expect, what)
+
+
+def export_and_import(run):
+	"""The settings exported to a file, a file of no settings refused, and a file of
+	other settings imported: kept with OK, the viewers added to those there."""
+	exported = run.texts.parent / "exported.json"
+	other = run.texts.parent / "other.json"
+	broken = run.texts.parent / "broken.json"
+	other.write_text(
+		json.dumps(
+			{
+				"format": "TikTok Live Reader settings",
+				"version": 1,
+				"settings": {
+					"main": {"username": "other.host", "text_files_destination": r"Z:\Nowhere"},
+					"behavior": {"retry_count": "7"},
+				},
+				"names": {"999": {"custom": "Guest", "name": "Gus", "handle": "gus"}},
+				"ignored": {"888": {"name": "Spammer", "handle": "spam"}},
+			}
+		),
+		encoding="utf-8",
+	)
+	broken.write_text("{}", encoding="utf-8")
+	if not open_dialog(run, "the settings to export"):
+		return
+	tab_to(run, r"^Export settings\.\.\.\s+button", "the Export button", limit=10)
+	file_dialog(run, "Export settings", exported, r"^Export settings\.\.\.\s+button", "back on Export")
+	try:
+		data = json.loads(exported.read_text(encoding="utf-8"))
+	except (OSError, ValueError) as error:
+		data = {"error": repr(error)}
+	run.check(
+		"the file holds the settings and the viewers",
+		(data.get("settings") or {}).get("main", {}).get("username") == "host"
+		and [entry.get("custom") for entry in (data.get("names") or {}).values()] == ["Big sister"],
+		repr(data)[:600],
+	)
+	tab_to(run, r"^Import settings\.\.\.\s+button", "the Import button", limit=1)
+	file_dialog(
+		run,
+		"Import settings",
+		broken,
+		r"No TikTok Live Reader settings were found in this file",
+		"a file of no settings refused",
+	)
+	run.press_and_hear("enter", r"Import settings\.\.\.\s+button", "back on Import after the message")
+	file_dialog(
+		run, "Import settings", other, r"^Import settings\.\.\.\s+button", "back on Import with the file read"
+	)
+	tab_to(run, r"^OK\s+button", "the OK button", limit=4)
+	press("space")
+	wait_for_file(run, "the imported user name is kept", lambda text: "username = other.host" in text)
+	settings_text = settings_file(run)
+	run.check("the retry count too", "retry_count = 7" in settings_text, settings_text)
+	run.check(
+		"a folder this computer has not is left as it was",
+		"Nowhere" not in settings_text and str(run.texts) in settings_text,
+		settings_text,
+	)
+	data = config_file(run, "tiktokLiveReader-viewers.json")
+	run.check(
+		"the viewers added to those there",
+		sorted(custom_names(run)) == ["Big sister", "Guest"] and list(data.get("ignored") or {}) == ["888"],
+		repr(data),
+	)
 
 
 def scenario_viewers_live(run):
@@ -997,7 +1133,6 @@ def scenario_viewers_live(run):
 	run.press_and_hear("enter", r"Rename viewer", "the rename dialog")
 	time.sleep(1)
 	type_text("Renamed Viewer")
-	renamed_at = now()
 	press_unsaid(run, "enter", "nothing said of the new name")
 	run.check("typing replaced the name", "Renamed Viewer" in custom_names(run), repr(custom_names(run)))
 	other = run.press_and_hear("control+shift+up", r"\(\d+ of \d+\)$", "the comment before")
@@ -1046,12 +1181,14 @@ def scenario_viewers_live(run):
 	wrong, written_after = [], []
 	for name in ("comments.txt", "events.txt", "likes.txt", "gifts.txt", "visitors.txt", "followers.txt"):
 		for line in text_lines(run, name):
-			key = lines.get(line.strip())
-			if key in renamed_keys and stamp(line) > renamed_at and "Renamed Viewer" not in line:
+			# Key, where the name begins, the name (version 2 of the file).
+			entry = lines.get(line.strip())
+			key = entry[0] if isinstance(entry, list) else entry
+			if key in renamed_keys and "Renamed Viewer" not in line:
 				wrong.append(line)
 			if ignored and key in ignored_keys and stamp(line) > ignored:
 				written_after.append(line)
-	run.check("the renamed viewer's later lines carry the name", not wrong, repr(wrong[:5]))
+	run.check("every line of the renamed viewer carries the name", not wrong, repr(wrong[:5]))
 	run.check("nothing of the ignored viewer later", not written_after, repr(written_after[:5]))
 	known = sum(1 for line in text_lines(run, "comments.txt") if line.strip() in lines)
 	run.check(

@@ -76,12 +76,6 @@ def _filename_key_map():
 INDEX_TO_KEY = _filename_key_map()
 
 
-def _select_text(dialog):
-	for child in dialog.GetChildren():
-		if isinstance(child, wx.TextCtrl):
-			child.SelectAll()
-
-
 class GlobalPlugin(NVDA_GlobalPlugin):
 	# One category in Input gestures for every script (1.8 mixed three ways, F24).
 	scriptCategory = _("TikTok Live Reader")
@@ -370,7 +364,9 @@ class GlobalPlugin(NVDA_GlobalPlugin):
 		# the dialog does not open behind the focused window (F35).
 		gui.mainFrame.prePopup()
 		try:
-			dlg = dialogs.SettingsDialog(gui.mainFrame, self.settings, viewers.always_ignored())
+			dlg = dialogs.SettingsDialog(
+				gui.mainFrame, self.settings, viewers.always_ignored(), viewers.names()
+			)
 			self._settingsDialog = dlg
 			res = dlg.ShowModal()
 		finally:
@@ -383,7 +379,8 @@ class GlobalPlugin(NVDA_GlobalPlugin):
 		if res == wx.ID_OK:
 			auto_recording_before = self.settings.record_on_connect
 			self._apply_settings(dlg.chosen_settings())
-			viewers.keep_always_ignored(dlg.kept_ignored())
+			viewers.set_always_ignored(dlg.kept_ignored())
+			viewers.set_names(dlg.chosen_names())
 			new_username = self.settings.username
 			if self.settings.record_on_connect and not auto_recording_before:
 				self._with_ffmpeg(lambda: None, otherwise=self._turn_off_auto_recording)
@@ -791,23 +788,7 @@ class GlobalPlugin(NVDA_GlobalPlugin):
 
 	def _rename_viewer(self, viewer):
 		current = self._viewer_name(viewer)
-		dialog = wx.TextEntryDialog(
-			gui.mainFrame,
-			# Translators: Label of the field for a viewer's new name. {name} is their name as on TikTok.
-			_("New name for {name}").format(name=viewer.label()),
-			# Translators: Title of the dialog renaming a viewer.
-			_("Rename viewer"),
-			value=current,
-		)
-		dialog.CentreOnScreen()
-		# Showing the dialog puts the caret before the name; chosen, it is replaced by typing (F50).
-		wx.CallAfter(_select_text, dialog)
-		try:
-			if dialog.ShowModal() != wx.ID_OK:
-				return
-			name = " ".join(dialog.GetValue().split())
-		finally:
-			dialog.Destroy()
+		name = dialogs.ask_new_name(gui.mainFrame, viewer, current)
 		if not name or name == current:
 			return
 		if name == viewer.name:
@@ -872,6 +853,7 @@ class GlobalPlugin(NVDA_GlobalPlugin):
 			if hasattr(self, "speech_manager"):
 				self.speech_manager.stop()
 			self._archive_session(self.settings.username)
+			store.stop_guarding()
 		except Exception:
 			log.exception("TikTok Live Reader: closing")
 		return super().terminate()

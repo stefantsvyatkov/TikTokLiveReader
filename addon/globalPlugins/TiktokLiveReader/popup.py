@@ -75,25 +75,30 @@ def _shown(window_class, title):
 			return hwnd
 
 
-def _center_when_shown(window_class, title, center, tries):
-	def attempt(left):
+def _center_when_shown(window_class, title, center, tries, settle=0):
+	def attempt(left, settling):
 		hwnd = _shown(window_class, title)
 		if hwnd:
 			rect = wintypes.RECT()
 			_user32.GetWindowRect(hwnd, ctypes.byref(rect))
 			x = center[0] - (rect.right - rect.left) // 2
 			y = center[1] - (rect.bottom - rect.top) // 2
-			_user32.SetWindowPos(hwnd, None, x, y, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE)
+			if (rect.left, rect.top) != (x, y):
+				_user32.SetWindowPos(hwnd, None, x, y, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE)
+			if settling:
+				wx.CallLater(50, attempt, 0, settling - 1)
 		elif left:
-			wx.CallLater(20, attempt, left - 1)
+			wx.CallLater(20, attempt, left - 1, settling)
 
 	# wx's timers go on while a menu or a dialog of Windows has the keyboard.
-	wx.CallLater(20, attempt, tries)
+	wx.CallLater(20, attempt, tries, settle)
 
 
-def center_when_shown(title, center, tries=100):
-	"""Center on ``center`` the window titled ``title`` once it shows."""
-	_center_when_shown(None, title, center, tries)
+def center_when_shown(title, center, tries=100, settle=20):
+	"""Center on ``center`` the window titled ``title`` once it shows, and keep it
+	there for ``settle`` times 50 ms: Windows' file dialog may still place itself
+	after it shows."""
+	_center_when_shown(None, title, center, tries, settle)
 
 
 def center_menu_when_shown(center, tries=50):

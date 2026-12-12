@@ -221,6 +221,13 @@ def save(settings):
 	"""Write the settings; the folders are made absolute first."""
 	settings.text_files_destination = resolve_destination(settings.text_files_destination)
 	settings.recordings_folder = resolve_destination(settings.recordings_folder, DEFAULT_RECORDINGS_DIR)
+	config = to_config(settings)
+	with open(CONFIG_PATH, "w", encoding="utf-8") as handle:
+		config.write(handle)
+
+
+def to_config(settings):
+	"""The settings as tiktokLiveReader.ini holds them."""
 	config = configparser.ConfigParser()
 	config["main"] = {
 		"username": settings.username,
@@ -245,5 +252,4 @@ def save(settings):
 		"quality": _quality(settings.record_quality),
 		"folder": settings.recordings_folder,
 	}
-	with open(CONFIG_PATH, "w", encoding="utf-8") as handle:
-		config.write(handle)
+	return config

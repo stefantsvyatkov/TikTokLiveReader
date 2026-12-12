@@ -525,18 +525,58 @@ msgstr "&Винаги"
 msgid "Ignore {name} only in this live or always?"
 msgstr "Да се игнорира ли {name} само в този лайф или винаги?"
 
-#. Translators: Name of the settings page listing the viewers ignored in every live.
-msgid "Ignored viewers"
-msgstr "Игнорирани зрители"
+#. Translators: Name of the settings page listing the viewers renamed and those ignored in every live.
+msgid "Viewers"
+msgstr "Потребители"
+
+#. Translators: Label of the list of viewers renamed (the host's name for them, then theirs on TikTok).
+msgid "Re&named"
+msgstr "Пре&именувани"
+
+#. Translators: Button giving the viewer chosen in the list of those renamed another name.
+msgid "Rena&me..."
+msgstr "Преи&менуване..."
 
 #. Translators: Label of the list of viewers ignored in every live (their names and handles).
-msgid "&Profiles"
-msgstr "П&рофили"
+msgid "&Ignored"
+msgstr "Иг&норирани"
 
 #. Translators: Button that stops ignoring the viewer chosen in the list.
 msgid "&Remove"
 msgstr "&Премахване"
 
-#. Translators: The only line of the list of viewers ignored in every live when there are none.
+#. Translators: The only line of a list of viewers (renamed, or ignored in every live) when there are none.
 msgid "No viewers in the list"
 msgstr "Няма зрители в списъка"
+
+#. Translators: A line of the list of viewers renamed. {name} is the host's name for them, {original} theirs on TikTok with their handle.
+msgid "{name} ({original})"
+msgstr "{name} ({original})"
+
+#. Translators: Button saving the settings, the viewers renamed and those ignored always into a file.
+msgid "E&xport settings..."
+msgstr "&Експортиране на настройките..."
+
+#. Translators: Button taking the settings and viewers from a file exported on this or another computer.
+msgid "&Import settings..."
+msgstr "Импор&тиране на настройките..."
+
+#. Translators: The kind of file shown when exporting or importing the settings.
+msgid "TikTok Live Reader settings"
+msgstr "Настройки на TikTok Live Reader"
+
+#. Translators: Title of the dialog choosing the file the settings are exported to.
+msgid "Export settings"
+msgstr "Експортиране на настройките"
+
+#. Translators: Shown when the settings cannot be written to the file chosen.
+msgid "The settings could not be saved to this file."
+msgstr "Настройките не могат да бъдат записани в този файл."
+
+#. Translators: Title of the dialog choosing the file the settings are imported from.
+msgid "Import settings"
+msgstr "Импортиране на настройките"
+
+#. Translators: Shown when the file chosen for importing holds no settings of the add-on.
+msgid "No TikTok Live Reader settings were found in this file."
+msgstr "В този файл няма запазени настройки на TikTok Live Reader."

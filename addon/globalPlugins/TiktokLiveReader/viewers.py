@@ -3,8 +3,9 @@ files is about: what the viewer menu (NVDA+Shift+Control+M) acts on.
 
 A viewer is known by TikTok's user id, which stays when they change their name,
 else by their handle. Names and the viewers ignored always are kept in
-tiktokLiveReader-viewers.json with those ignored in the current live; the lines
-in tiktokLiveReader-lines.json, written when a session ends."""
+tiktokLiveReader-viewers.json with those ignored in the current live; the lines,
+with where each names its viewer, in tiktokLiveReader-lines.json, written when a
+session ends. A viewer renamed is named so in the lines already written as well."""
 
 import json
 import threading
@@ -12,7 +13,7 @@ from dataclasses import dataclass
 
 from logHandler import log
 
-from . import settings
+from . import settings, store
 
 PATH = settings.CONFIG_DIR / "tiktokLiveReader-viewers.json"
 LINES_PATH = settings.CONFIG_DIR / "tiktokLiveReader-lines.json"
@@ -44,9 +45,15 @@ _always = {}
 # it, still ignored after it ended (the last likes and the top lists are written
 # then) until the next live.
 _live = {"user": "", "started": 0, "ended": False, "ignored": {}}
-# Line -> key, oldest first; the people by key.
+# Line -> (key, where the name begins in it, the name), oldest first; the place is
+# None when not known (a file of 2.0's first builds). The people by key.
 _lines = {}
 _people = {}
+# The names each viewer had before a rename or a restore: a line formatted with
+# one of them and written just after is named anew when noted.
+_replaced = {}
+# The text files a viewer's lines are in: not stats.txt, which names nobody.
+LINE_FILES = tuple(name for name in store.SESSION_FILES if name != store.STATS)
 
 
 def _text(value):
@@ -95,9 +102,20 @@ def load():
 		}
 		for key, entry in (lines.get("people") or {}).items():
 			_people[str(key)] = _viewer(str(key), entry)
-		for line, key in (lines.get("lines") or {}).items():
-			if str(key) in _people:
-				_lines[line] = str(key)
+		for line, value in (lines.get("lines") or {}).items():
+			entry = _line_entry(value)
+			if entry[0] in _people:
+				_lines[line] = entry
+
+
+def _line_entry(value):
+	"""(key, place, name) from the lines file: a list, or the key alone (version 1)."""
+	if isinstance(value, list) and len(value) == 3:
+		key, at, name = value
+		if isinstance(at, int) and isinstance(name, str) and name:
+			return str(key), at, name
+		return str(key), None, None
+	return str(value), None, None
 
 
 def _read(path):
@@ -126,32 +144,81 @@ def _save():
 
 def save_lines():
 	with _lock:
-		people = {key: _entry(_people[key]) for key in set(_lines.values()) if key in _people}
-		data = {"version": 1, "people": people, "lines": dict(_lines)}
+		people = {key: _entry(_people[key]) for key, _at, _name in _lines.values() if key in _people}
+		data = {
+			"version": 2,
+			"people": people,
+			"lines": {line: list(entry) for line, entry in _lines.items()},
+		}
 	_write(LINES_PATH, data)
 
 
-def note(line, person, name):
+def note(line, person, name, shown=None, at=0):
 	"""``line``, just written to a text file, is about ``person``, whom the add-on
-	names ``name`` when not renamed."""
+	names ``name`` when not renamed; the line names them ``shown`` from ``at`` on."""
 	key = key_of(person)
 	if not key:
 		return
 	viewer = Viewer(key, name or _text(person.unique_id), _text(person.unique_id))
+	text = line.strip()
+	at -= len(line) - len(line.lstrip())
+	place = (at, shown) if shown and at >= 0 and text[at : at + len(shown)] == shown else (None, None)
 	with _lock:
 		if _people.get(key) != viewer:
 			_people[key] = viewer
-		_lines.pop(line.strip(), None)
-		_lines[line.strip()] = key
+		_lines.pop(text, None)
+		_lines[text] = (key, *place)
 		while len(_lines) > MAX_LINES:
 			del _lines[next(iter(_lines))]
+		custom = _names.get(key)
+		now = custom["custom"] if custom else viewer.name
+		late = place[0] is not None and shown != now and shown in _replaced.get(key, ())
+	if late:
+		_rename_lines({key: now})
 
 
 def for_line(line):
 	"""The viewer a line of a text file is about, None when not known."""
 	with _lock:
-		key = _lines.get(line.strip())
-		return _people.get(key) if key else None
+		entry = _lines.get(line.strip())
+		return _people.get(entry[0]) if entry else None
+
+
+def _current_name(key, entry=None):
+	"""What the add-on names the viewer now: the host's name, else TikTok's
+	(``entry`` is their names entry, when they were renamed until now)."""
+	custom = _names.get(key)
+	if custom:
+		return custom["custom"]
+	if key in _people:
+		return _people[key].name
+	return _text((entry or {}).get("name"))
+
+
+def _rename_lines(names):
+	"""Name the viewers in the lines already written as ``names`` (key -> name) has
+	it: only where a line names them, the rest of it as it was."""
+	with _lock:
+		changes = {}
+		for line, (key, at, shown) in _lines.items():
+			name = names.get(key)
+			if at is None or not name or name == shown:
+				continue
+			changes[line] = (line[:at] + name + line[at + len(shown) :], (key, at, name))
+	if not changes:
+		return
+	for name in LINE_FILES:
+		try:
+			store.rewrite(name, lambda text: changes[text][0] if text in changes else None)
+		except OSError:
+			log.debugWarning(f"TikTok Live Reader: renaming in {name}", exc_info=True)
+	with _lock:
+		renamed = {}
+		for line, entry in _lines.items():
+			new, new_entry = changes.get(line, (line, entry))
+			renamed[new] = new_entry
+		_lines.clear()
+		_lines.update(renamed)
 
 
 def forget_lines():
@@ -159,6 +226,7 @@ def forget_lines():
 	with _lock:
 		_lines.clear()
 		_people.clear()
+		_replaced.clear()
 	save_lines()
 
 
@@ -172,16 +240,52 @@ def custom_name(person_or_key):
 		return entry["custom"] if entry else None
 
 
+def _replacing(key, entry=None):
+	"""Note the viewer's name as it is before it changes (under the lock)."""
+	_replaced.setdefault(key, set()).add(_current_name(key, entry))
+
+
 def rename(viewer, name):
 	with _lock:
+		_replacing(viewer.key, _entry(viewer))
 		_names[viewer.key] = {"custom": name, **_entry(viewer)}
 	_save()
+	_rename_lines({viewer.key: name})
 
 
 def restore_name(viewer):
 	with _lock:
-		_names.pop(viewer.key, None)
+		_replacing(viewer.key, _entry(viewer))
+		entry = _names.pop(viewer.key, None)
+		name = _current_name(viewer.key, entry or _entry(viewer))
 	_save()
+	_rename_lines({viewer.key: name})
+
+
+def names():
+	"""The names the host gave: key -> {"custom", "name", "handle"}."""
+	with _lock:
+		return {key: dict(entry) for key, entry in _names.items()}
+
+
+def set_names(chosen):
+	"""Keep only the names in ``chosen`` (as ``names`` gives them, the settings
+	dialog's list); the lines of every viewer whose name changed name them anew."""
+	chosen = {str(key): dict(entry) for key, entry in chosen.items() if _text(entry.get("custom"))}
+	with _lock:
+		before = {key: dict(entry) for key, entry in _names.items()}
+		for key in set(before) | set(chosen):
+			if before.get(key, {}).get("custom") != chosen.get(key, {}).get("custom"):
+				_replacing(key, before.get(key) or chosen.get(key))
+		_names.clear()
+		_names.update(chosen)
+		changed = {
+			key: _current_name(key, before.get(key) or chosen.get(key))
+			for key in set(before) | set(chosen)
+			if before.get(key, {}).get("custom") != chosen.get(key, {}).get("custom")
+		}
+	_save()
+	_rename_lines(changed)
 
 
 def ignored(person_or_key):
@@ -213,12 +317,11 @@ def always_ignored():
 	return sorted(people, key=lambda viewer: viewer.label().casefold())
 
 
-def keep_always_ignored(keys):
-	"""Ignore always only the viewers with these keys (the settings dialog's list)."""
-	keys = set(keys)
+def set_always_ignored(people):
+	"""Ignore always just these viewers (the settings dialog's list)."""
 	with _lock:
-		for key in [key for key in _always if key not in keys]:
-			del _always[key]
+		_always.clear()
+		_always.update({viewer.key: _entry(viewer) for viewer in people})
 	_save()
 
 

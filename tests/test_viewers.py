@@ -11,6 +11,7 @@ from .test_plugin import Gesture, PluginTest, make_plugin
 viewers = support.load("viewers")
 G = support.load("globalPlugin")
 alice, bob = f.user("Alice", "alice.tt"), f.user("Bob", "bob.tt")
+dave = f.user("Dave", "dave.tt")
 # Another viewer named as Alice is.
 other_alice = f.user("Alice", "alice.two")
 EVERY_EVENT = {"events": {"visitors": True}}
@@ -78,7 +79,6 @@ class LinesKnowTheirViewer(ViewerTest):
 		self.assertEqual(viewers.for_line(r.files["requests.txt"][0]), viewer(alice))
 
 	def test_an_applicant_named_later_is_known_by_their_handle(self):
-		dave = f.user("Dave", "dave.tt")
 		r = f.run_session(
 			f.applicant_queue(alice), f.named_queue(alice, dave), f.applicant_queue(alice, dave)
 		)
@@ -140,6 +140,144 @@ class Renaming(ViewerTest):
 		viewers.rename(viewer(alice), "Sister")
 		r = f.run_session(f.comment(alice, "hi"), f.applicant_queue(bob), f.applicant_queue(bob, alice))
 		self.assertEqual(logged(r, "requests.txt"), ["Sister"])
+
+
+def now(result, name):
+	"""A text file as it is now, after the session, without its times."""
+	path = result.log_dir / name
+	return f.without_times(path.read_text(encoding="utf-8").splitlines())
+
+
+class RenamingWrittenLines(ViewerTest):
+	def test_the_lines_already_written_name_them_anew(self):
+		r = f.run_session(*every_event(alice), f.comment(bob, "hi Alice"), settings=EVERY_EVENT)
+		viewers.rename(viewer(alice), "Sister")
+		self.assertEqual(now(r, "comments.txt"), ["Sister: hi", "Bob: hi Alice"])
+		self.assertEqual(now(r, "gifts.txt"), ["Sister: 1 Rose"])
+		self.assertEqual(now(r, "likes.txt"), ["Sister: 3 likes"])
+		self.assertEqual(now(r, "followers.txt"), ["Sister"])
+		self.assertEqual(now(r, "shares.txt"), ["Sister shared the live"])
+		self.assertEqual(now(r, "visitors.txt"), ["Sister"])
+		self.assertEqual(now(r, "top gifters.txt"), ["Sister: 5 diamonds"])
+		self.assertEqual(now(r, "top likes.txt"), ["Sister: 3"])
+		self.assertEqual(
+			now(r, "events.txt"),
+			[
+				"Sister: hi",
+				"Gift: Sister: 1 Rose",
+				"New follower: Sister",
+				"Sister shared the live",
+				"Sister joined",
+				"Sister became fan number 7",
+				"Bob: hi Alice",
+				"Sister: 3 likes",
+			],
+		)
+
+	def late(self, person, line, shown):
+		"""A line the connection formatted before a rename and wrote after it."""
+		store = support.load("store")
+		events = support.load("events")
+		store.append(store.COMMENTS, line)
+		who = events.Person(
+			present=True,
+			user_id=person.id,
+			nick_name=person.nickname,
+			nickname=person.nickname,
+			unique_id=person.display_id,
+		)
+		viewers.note(line, who, person.nickname, shown, 0)
+
+	def test_a_line_written_as_the_viewer_is_renamed_gets_the_new_name(self):
+		# The sandbox, 2026-12-12: "Alice: alice 2" left among Sister's lines.
+		r = f.run_session(f.comment(alice, "hi"))
+		viewers.rename(viewer(alice), "Sister")
+		self.late(alice, "Alice: late  10:00:00", "Alice")
+		self.assertEqual(now(r, "comments.txt"), ["Sister: hi", "Sister: late"])
+
+	def test_and_the_original_name_as_it_comes_back(self):
+		r = f.run_session(f.comment(alice, "hi"))
+		viewers.rename(viewer(alice), "Sister")
+		viewers.restore_name(viewer(alice))
+		self.late(alice, "Sister: late  10:00:00", "Sister")
+		self.assertEqual(now(r, "comments.txt"), ["Alice: hi", "Alice: late"])
+
+	def test_a_name_never_replaced_is_left_as_written(self):
+		r = f.run_session(f.comment(bob, "hi"))
+		self.late(bob, "Bobby: late  10:00:00", "Bobby")
+		self.assertEqual(now(r, "comments.txt"), ["Bob: hi", "Bobby: late"])
+
+	def test_the_renamed_lines_still_name_their_viewer(self):
+		r = f.run_session(f.comment(alice, "hi"))
+		viewers.rename(viewer(alice), "Sister")
+		line = (r.log_dir / "comments.txt").read_text(encoding="utf-8").splitlines()[0]
+		self.assertEqual(viewers.for_line(line), viewer(alice))
+		viewers.rename(viewer(alice), "Little sister")
+		self.assertEqual(now(r, "comments.txt"), ["Little sister: hi"])
+
+	def test_the_original_name_comes_back_in_them(self):
+		r = f.run_session(f.comment(alice, "hi"), f.gift(alice, "Rose", 5, 1), settings=EVERY_EVENT)
+		viewers.rename(viewer(alice), "Sister")
+		viewers.restore_name(viewer(alice))
+		self.assertEqual(now(r, "comments.txt"), ["Alice: hi"])
+		self.assertEqual(now(r, "events.txt"), ["Alice: hi", "Gift: Alice: 1 Rose"])
+
+	def test_lines_written_under_a_name_are_named_anew(self):
+		viewers.rename(viewer(alice), "Sister")
+		r = f.run_session(f.comment(alice, "hi"))
+		viewers.rename(viewer(alice), "Little sister")
+		self.assertEqual(now(r, "comments.txt"), ["Little sister: hi"])
+		viewers.restore_name(viewer(alice))
+		self.assertEqual(now(r, "comments.txt"), ["Alice: hi"])
+
+	def test_only_where_the_line_names_them(self):
+		gift = f.user("Gift", "gift.tt")
+		r = f.run_session(f.gift(gift, "Rose", 5, 1), f.comment(gift, "Gift for Gift"), settings=EVERY_EVENT)
+		viewers.rename(viewer(gift), "Bo")
+		self.assertEqual(now(r, "events.txt"), ["Gift: Bo: 1 Rose", "Bo: Gift for Gift"])
+
+	def test_a_translation_may_put_the_name_anywhere(self):
+		pipeline = support.load("pipeline")
+		self.assertEqual(
+			pipeline._with_name("Fan {number}: {name}!", "Bo", number=12), ("Fan 12: Bo!", len("Fan 12: "))
+		)
+
+	def test_lines_known_after_nvda_starts_again_are_named_anew(self):
+		off = {"behavior": {"clear_on_start": False}}
+		r = f.run_session(f.comment(alice, "hi"), settings=off)
+		viewers.load()
+		viewers.rename(viewer(alice), "Sister")
+		self.assertEqual(now(r, "comments.txt"), ["Sister: hi"])
+
+	def test_lines_of_the_first_lines_file_stay_as_they_are(self):
+		off = {"behavior": {"clear_on_start": False}}
+		r = f.run_session(f.comment(alice, "hi"), settings=off)
+		data = json.loads(viewers.LINES_PATH.read_text(encoding="utf-8"))
+		data["version"] = 1
+		data["lines"] = {line: entry[0] for line, entry in data["lines"].items()}
+		viewers.LINES_PATH.write_text(json.dumps(data), encoding="utf-8")
+		viewers.load()
+		line = (r.log_dir / "comments.txt").read_text(encoding="utf-8").splitlines()[0]
+		self.assertEqual(viewers.for_line(line), viewer(alice))
+		viewers.rename(viewer(alice), "Sister")
+		self.assertEqual(now(r, "comments.txt"), ["Alice: hi"])
+
+	def test_the_settings_dialog_s_names_rename_and_restore(self):
+		viewers.rename(viewer(bob), "Brother")
+		r = f.run_session(f.comment(alice, "hi"), f.comment(bob, "hello"), f.comment(dave, "hey"))
+		viewers.rename(viewer(dave), "Uncle")
+		chosen = viewers.names()
+		chosen[viewer(alice).key] = {"custom": "Sister", "name": "Alice", "handle": "alice.tt"}
+		del chosen[viewer(bob).key]
+		viewers.set_names(chosen)
+		self.assertEqual(now(r, "comments.txt"), ["Sister: hi", "Bob: hello", "Uncle: hey"])
+		self.assertEqual(set(viewers.names()), {viewer(alice).key, viewer(dave).key})
+
+	def test_a_renamed_visitor_coming_again_is_no_new_visitor(self):
+		renamed = f.user("Alice in pink", "alice.tt", user_id=alice.id)
+		r = f.run_session(f.join(alice), f.join(renamed), settings=EVERY_EVENT)
+		self.assertEqual(logged(r, "visitors.txt"), ["Alice"])
+		self.assertEqual(r.stats["total_viewers"], 1)
 
 
 class IgnoringInThisLive(ViewerTest):
@@ -232,7 +370,7 @@ class IgnoringAlways(ViewerTest):
 		self.assertEqual(
 			[v.label() for v in viewers.always_ignored()], ["Alice (@alice.tt)", "Bob (@bob.tt)"]
 		)
-		viewers.keep_always_ignored([viewer(bob).key])
+		viewers.set_always_ignored([viewer(bob)])
 		viewers.load()
 		self.assertEqual(viewers.always_ignored(), [viewer(bob)])
 		self.assertFalse(viewers.ignored(viewer(alice).key))

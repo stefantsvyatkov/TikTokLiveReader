@@ -280,7 +280,8 @@ all 84 recorded, its field of length 0); the room title.
      lines). Lines written before 2.0, or by another person's NVDA, are about
      nobody the add-on knows: "No viewer found for this line".
    - Renaming changes what is written and said from then on (his answer:
-     "only in the new lines"); the top lists, rewritten every 10 s, name their
+     "only in the new lines"; since 2026-12-12 the lines already written too,
+     item 7); the top lists, rewritten every 10 s, name their
      viewers as they are now, and are kept by viewer instead of by name. An
      empty name, or the same, changes nothing; the TikTok name restores it.
    - Ignoring asks "only in this live or always" (his answer instead of a
@@ -291,7 +292,8 @@ all 84 recorded, its field of length 0); the room title.
      new start time from the room info, or connecting after the live ended
      (likes summed until then and the top lists are written after the end).
      Those ignored always are listed on the settings page "Ignored viewers"
-     with Remove, kept or removed on OK (his choice of how to bring one back).
+     with Remove, kept or removed on OK (his choice of how to bring one back);
+     since 2026-12-12 the page "Viewers" (item 7).
    - The menu is a wx popup on NVDA's main frame between prePopup and
      postPopup, as NVDA shows its own menu, with the chosen item's action run
      before postPopup; the question is NVDA's MessageDialog with two buttons of
@@ -302,3 +304,44 @@ all 84 recorded, its field of length 0); the room title.
      (F49): NVDA says only "Rename... r". The commands say nothing of their
      result (F51): a message was cut by the window NVDA says when the focus
      goes back. The rename dialog opens with the name chosen (F50).
+
+7. The viewers on another computer, and renaming in the lines already written,
+   asked for by the user on 2026-12-12, in 2.0 (his polls that day). No add-on
+   he knew had it; NVDA itself only copies its whole configuration.
+   - The settings page "Ignored viewers" became "Viewers" with two lists:
+     "Renamed" (the host's name, then theirs on TikTok and the handle in
+     parentheses) with Rename... (the menu's dialog, the name chosen) and
+     Restore original name, and "Ignored" (the list called "Profiles" until
+     then) with Remove. As Remove was, what changes there is kept on OK
+     (`viewers.set_names`, `set_always_ignored`) and Cancel drops it. A button
+     whose list empties gives the focus to the list first.
+   - Export settings... and Import settings... at the end of the General page
+     (his choice over the dialog's bottom row): one JSON file
+     (`transfer.py`, "TikTok Live Reader settings.json" in Documents by
+     default) with every setting as the INI has it, the names and those
+     ignored always (not those ignored in this live, positions or lines: they
+     belong to this computer). Export writes what the dialog shows. Import
+     fills the dialog, kept only with OK: the settings replace those shown,
+     but a folder this computer has not stays as it was; the viewers are added
+     to those there (a name for the same viewer is the file's). Neither says
+     anything when it worked (his poll, as for the menu); a file of no settings
+     or one that cannot be written gives an error dialog (NVDA's
+     MessageDialog).
+   - Renaming, restoring and the names kept with OK name the viewer anew in the
+     text files of the live (not the archives in Backups, his poll) at once,
+     also during a live (his poll, knowing that pCloud may give an older copy
+     back, F46). Each line in `tiktokLiveReader-lines.json` (version 2) keeps
+     where the name begins in it and the name, so only that part changes: a
+     comment's text or a name that is also a word of the line ("Gift: Gift: 1
+     Rose") stays. A translation may put the name anywhere: the pipeline
+     formats each line with a mark for the name and finds it there
+     (`_with_name`). `store.rewrite` reads and writes a file under the lock
+     the appends take, so no line coming meanwhile is lost; the navigation's
+     place is a line number and stays. Lines of a version 1 file (2.0's first
+     builds) have no place and keep their names. A line the connection formatted
+     with the old name and wrote just after the rename (the sandbox, once in
+     three runs: "Alice: alice 2" among Sister's lines) is named anew when noted:
+     `viewers.py` keeps the names each viewer had before a rename or a restore,
+     and a line naming them by one of those is renamed at once.
+   - The visitors are told apart by viewer, not by name: renamed in the live,
+     one coming again is no new visitor.

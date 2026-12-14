@@ -1,10 +1,12 @@
 """The add-on's scripts: switching on and off, navigation, clearing, archiving, settings."""
 
+import array
 import json
 import re
 import tempfile
 import time
 import unittest
+from unittest import mock
 from pathlib import Path
 
 from . import feed as f
@@ -14,6 +16,7 @@ from .test_recorder import FAKE_FFMPEG, room_info
 G = support.load("globalPlugin")
 settings = f.addon_settings
 store = f.store
+announcer = f.announcer
 alice, bob = f.user("Alice"), f.user("Bob")
 BASE_GESTURES = {"kb:NVDA+control+shift+t", "kb:NVDA+control+shift+l", "kb:NVDA+shift+control+e"}
 
@@ -121,6 +124,53 @@ class SwitchingOnAndOff(PluginTest):
 		)
 		self.assertFalse(plugin.active)
 		self.assertEqual(set(plugin.boundGestures), BASE_GESTURES)
+
+	PUZZLE = "TikTok ended the live after a failed inactivity check."
+
+	def alarms(self, replay):
+		return [name for name, how in replay.sounds.played if how == "now"]
+
+	def test_a_live_ended_for_the_puzzle_sounds_the_alarm_three_times(self):
+		plugin, _ = make_plugin()
+		with mock.patch.object(announcer, "ALARM_PAUSE", 0.05):
+			with f.replaying(f.comment(alice, "bye"), f.live_ended_by_puzzle()) as replay:
+				plugin.script_toggleActive(None)
+				self.assertTrue(f.wait_until(lambda: len(self.alarms(replay)) == 3), replay.sounds.played)
+				time.sleep(0.2)
+		self.assertEqual(self.alarms(replay), [announcer.PUZZLE_SOUND] * 3)
+		self.assertEqual(support.spoken, ["TikTok Live Reader On", "Connected to user: host", self.PUZZLE])
+		self.assertFalse(plugin.active)
+		self.assertEqual(set(plugin.boundGestures), BASE_GESTURES)
+
+	def test_a_live_the_streamer_ended_sounds_no_alarm(self):
+		plugin, _ = make_plugin()
+		with mock.patch.object(announcer, "ALARM_PAUSE", 0.05):
+			with f.replaying(f.comment(alice, "bye"), f.live_ended()) as replay:
+				plugin.script_toggleActive(None)
+				self.assertTrue(f.wait_until(said("The live has ended")), support.spoken)
+				time.sleep(0.3)
+		self.assertEqual(self.alarms(replay), [])
+		self.assertNotIn(self.PUZZLE, support.spoken)
+
+	def test_switching_on_again_stops_the_alarm(self):
+		plugin, _ = make_plugin()
+		with mock.patch.object(announcer, "ALARM_PAUSE", 0.3):
+			with f.replaying(f.live_ended_by_puzzle()) as replay:
+				plugin.script_toggleActive(None)
+				self.assertTrue(f.wait_until(said(self.PUZZLE)), support.spoken)
+				with f.replaying(end="hold") as again:
+					plugin.script_toggleActive(None)
+					time.sleep(1)
+					self.assertEqual(self.alarms(replay), [announcer.PUZZLE_SOUND])
+					self.assertEqual(self.alarms(again), [])
+					plugin.script_toggleActive(None)
+
+	def test_the_alarm_is_windows_ring_made_louder_without_clipping(self):
+		self.assertEqual(announcer.PUZZLE_SOUND.name, "Ring10.wav")
+		samples = array.array("h", [1000, -1000, 20000, -20000])
+		louder = array.array("h")
+		louder.frombytes(announcer._louder(samples.tobytes(), 4.5))
+		self.assertEqual(list(louder), [4500, -4500, 32767, -32768])
 
 	def test_a_connection_closed_while_the_live_goes_on_connects_again(self):
 		# F44: on 2026-11-22 TikTok closed the connection cleanly while the live went on.

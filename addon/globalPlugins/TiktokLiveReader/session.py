@@ -57,11 +57,11 @@ def _write_files_regularly(run):
 def _runner(run, username, on_connect_cb, on_retry_cb, on_fail_cb, max_attempts=3, on_live_end_cb=None):
 	attempts = 0
 	connected_once = False
-	live_ended = False
+	live_ended = ended_by_puzzle = False
 
-	def report(callback):
+	def report(callback, *args):
 		if callback and run.active:
-			callback()
+			callback(*args)
 
 	try:
 		classes = tiktok_adapter.event_classes()
@@ -87,9 +87,10 @@ def _runner(run, username, on_connect_cb, on_retry_cb, on_fail_cb, max_attempts=
 		pipeline.connected_at = pipeline.connected_at or pipeline.connection_time
 		report(on_connect_cb)
 
-	def on_stream_end():
-		nonlocal live_ended
+	def on_stream_end(puzzle=False):
+		nonlocal live_ended, ended_by_puzzle
 		live_ended = True
+		ended_by_puzzle = puzzle
 
 	while run.active:
 		ended_cleanly = offline = False
@@ -118,7 +119,7 @@ def _runner(run, username, on_connect_cb, on_retry_cb, on_fail_cb, max_attempts=
 		):
 			if run.active:
 				viewers.live_ended()
-			report(on_live_end_cb)
+			report(on_live_end_cb, ended_by_puzzle)
 			break
 
 		attempts += 1

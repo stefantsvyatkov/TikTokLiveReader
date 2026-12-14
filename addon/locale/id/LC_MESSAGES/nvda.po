@@ -584,3 +584,7 @@ msgstr "Impor pengaturan"
 #. Translators: Shown when the file chosen for importing holds no settings of the add-on.
 msgid "No TikTok Live Reader settings were found in this file."
 msgstr "Tidak ada pengaturan TikTok Live Reader yang ditemukan dalam file ini."
+
+#. Translators: Announced after an alarm when TikTok ended the live because the streamer's phone did not pass its inactivity check (a puzzle).
+msgid "TikTok ended the live after a failed inactivity check."
+msgstr "TikTok mengakhiri siaran langsung setelah pemeriksaan ketidakaktifan gagal."

@@ -26,7 +26,8 @@ Store. The user is Bulgarian; answer in Bulgarian and address them with "ти".
   `settings.py` the `Settings` object and `tiktokLiveReader.ini`, `store.py`
   the session's text files (every read and write of them, kept in memory too
   and written again when pCloud shows an older copy, F46), `announcer.py`
-  sounds and speech (the speech buffer, its reader, the sound queue),
+  sounds and speech (the speech buffer, its reader, the sound queue, the
+  alarm when TikTok ends the live for its puzzle),
   `likes.py` each person's likes summed until a 10 s pause, `viewers.py` the
   viewers renamed and ignored and which viewer each line is about,
   `transfer.py` the settings and viewers exported and imported, `i18n.py` the

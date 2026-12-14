@@ -21,7 +21,7 @@ like the real client in 1.8, switching the add-on off does not end it (F1).
 
 - `test_feed.py` - the feed decodes like a live connection.
 - `test_plugin.py` - the scripts: on/off, navigation, positions, clearing,
-  toggles, archiving, settings file.
+  toggles, archiving, settings file, the alarm for the puzzle.
 - `test_pipeline.py` - behavior to keep.
 - (`test_known_issues.py` pinned 1.8's wrong behavior, one test per
   finding; each fix moved its test, with the right expectation, to
@@ -294,6 +294,19 @@ renames the last comment's viewer and ignores the one before, copies a link,
 presses NVDA+t every 5 s for 90 s, and checks the files against
 `tiktokLiveReader-lines.json` (since 2026-12-12 every line of the renamed
 viewer, the earlier ones too).
+
+`puzzle` (2026-12-14, plan item 8) connects to the smoke recording and then
+ends the live the way TikTok did for the puzzle on 2026-12-12 (the replay's
+control file "puzzle": one `WebcastControlMessage` STREAM_SUSPENDED with
+`punish_reason` "captcha", built in `replay_client.py`, not the recorded one,
+which names the host's account). It checks the text, not "The live has
+ended"; the alarm's three lines in NVDA's input/output log ("the puzzle's
+alarm, 1 of 3"), 17.5 to 21 s apart (the pause and the 8 s ring); the text
+after the first; and that the key then switches the add-on on and a plain end that
+follows says "The live has ended". `puzzle-bg` does the same in Bulgarian. The
+sound is not heard (the sandbox is muted); its playing is what the log shows.
+The first run (2026-12-14, the three versions, both languages) passed all 66
+steps: the rings 18.0 to 18.1 s apart, so the sandbox's Windows has Ring10.
 
 The first sandbox run (2026-11-30, 2026.3) found the menu opening with no item
 chosen ("Context menu" alone until a Down arrow); since the fix NVDA says

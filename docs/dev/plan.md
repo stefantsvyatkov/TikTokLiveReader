@@ -345,3 +345,25 @@ all 84 recorded, its field of length 0); the room title.
      and a line naming them by one of those is renamed at once.
    - The visitors are told apart by viewer, not by name: renamed in the live,
      one coming again is no new visitor.
+8. An alarm when TikTok ends the live for its puzzle, asked for by the user on
+   2026-12-14, in 2.0 (his polls that day). On his live of 2026-12-12 evening,
+   streamed from his phone with nobody watching it, TikTok ended the live an
+   hour in for the verification puzzle the phone showed (`library.md`). No
+   message tells of the puzzle while it waits; the end does:
+   `WebcastControlMessage` STREAM_SUSPENDED, `punish_info.punish_reason`
+   "captcha" (`tiktok_adapter.ended_by_puzzle`; TikTokLive gives it as
+   `LiveEndEvent`). Then the add-on rings three times, 10 s apart, whatever
+   the sound settings, and after the first ring says "TikTok ended
+   the live after a failed inactivity check." (his text, in Bulgarian "Тикток
+   прекрати лайфа заради неуспешна проверка за неактивност.") and "Recording
+   stopped" after it, instead of "The live has ended". Only for the puzzle
+   (his poll); any other end stays as it was. Switching the add-on on again
+   or closing NVDA stops the alarm (`announcer.alarm`). The ring is Windows'
+   own `Media\Ring10.wav` (8 s), played from Windows' folder, not shipped:
+   he turned down four tones made for it with Python's `wave` and chose it
+   among Windows' ten alarms and ten rings, put in pCloud for him. It is
+   quieter than the event sounds (mean -29 dB against -20 to -27), and he
+   wanted it louder than them: its samples are taken 4.5 times (mean -16
+   dB, peak -2.3 dB, nothing clipped), then the add-on's volume applies.
+   An app on the phone could see the puzzle while it waits (an accessibility
+   service, like a screen reader); asked about, he has not asked for it.

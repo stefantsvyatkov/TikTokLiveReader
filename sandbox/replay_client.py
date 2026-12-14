@@ -5,7 +5,8 @@ lib/TikTokLive/_sandbox_replay.py and makes TikTokLive export it when the
 environment variable TIKTOK_REPLAY names a recording (tools/record_live.py
 format). TIKTOK_REPLAY_PACE scales the recorded pauses. After the last frame
 the stream stays open until the file TIKTOK_REPLAY_CONTROL holds "end"
-(stream over) or "drop" (connection lost), or the add-on disconnects.
+(stream over), "drop" (connection lost) or "puzzle" (TikTok's end for its
+puzzle), or the add-on disconnects.
 """
 
 import asyncio
@@ -17,7 +18,13 @@ from pathlib import Path
 
 from .client.client import TikTokLiveClient as _LiveClient
 from .events import ConnectEvent
-from .proto import ProtoMessageFetchResult, ProtoMessageFetchResultBaseProtoMessage
+from .proto import (
+	ControlAction,
+	ProtoMessageFetchResult,
+	ProtoMessageFetchResultBaseProtoMessage,
+	PunishEventInfo,
+	WebcastControlMessage,
+)
 
 
 def _frames(path, pace):
@@ -43,6 +50,16 @@ def _frames(path, pace):
 		whole = ProtoMessageFetchResult(messages=messages, is_first=group[0]["is_first"])
 		frames.append(ProtoMessageFetchResult().parse(bytes(whole)))
 	return frames
+
+
+def _puzzle_end():
+	"""The end TikTok sent when the host's phone did not pass its puzzle (2026-12-12), as a frame."""
+	control = WebcastControlMessage(
+		action=ControlAction.STREAM_SUSPENDED,
+		punish_info=PunishEventInfo(punish_type="end_live", punish_reason="captcha"),
+	)
+	message = ProtoMessageFetchResultBaseProtoMessage(method="WebcastControlMessage", payload=bytes(control))
+	return ProtoMessageFetchResult(messages=[message])
 
 
 def _control():
@@ -105,9 +122,14 @@ class TikTokLiveClient(_LiveClient):
 			async for event in self._parse_webcast_response(item):
 				self.emit(event.get_type(), event)
 			await self.wait_for_complete()
-		while _control() not in ("end", "drop"):
+		while _control() not in ("end", "drop", "puzzle"):
 			if self._replay_stopped:
 				return
 			await asyncio.sleep(0.1)
+		if _control() == "puzzle":
+			async for event in self._parse_webcast_response(_puzzle_end()):
+				self.emit(event.get_type(), event)
+			await self.wait_for_complete()
+			return
 		if _control() == "drop":
 			raise ConnectionError("replay: connection dropped")

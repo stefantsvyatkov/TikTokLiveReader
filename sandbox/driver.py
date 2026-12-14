@@ -220,6 +220,8 @@ SAYS = {
 		"events": "Events",
 		"comments": "Comments",
 		"viewers": "37 viewers",
+		"puzzle": "TikTok ended the live after a failed inactivity check.",
+		"ended": "The live has ended",
 	},
 	"bg": {
 		"on": "TikTok Live Reader е включен",
@@ -229,6 +231,8 @@ SAYS = {
 		"events": "Събития",
 		"comments": "Коментари",
 		"viewers": "37 зрители",
+		"puzzle": "Тикток прекрати лайфа заради неуспешна проверка за неактивност.",
+		"ended": "Лайфът приключи",
 	},
 }
 
@@ -258,6 +262,52 @@ def scenario_smoke(run, language="en"):
 		run.results[-1][2] + f"; {time.monotonic() - started:.2f} s after the off key",
 	)
 	run.end_stream()
+
+
+ALARM_LINE = re.compile(
+	r"^IO - \S+ \((\d\d):(\d\d):(\d\d)\.(\d+)\) - [^\n]*\nTikTok Live Reader: the puzzle's alarm, (\d) of 3$",
+	re.MULTILINE,
+)
+
+
+def scenario_puzzle(run, language="en"):
+	"""TikTok ends the live for its puzzle: the alarm three times 10 s apart,
+	the text after the first, the add-on off (plan item 8)."""
+	says = SAYS[language]
+	if not run.wait_for_nvda():
+		return
+	run.press_and_hear("nvda+control+shift+t", f"^{says['on']}$", "switching on")
+	run.hear(f"^{says['connected']}$", "connected")
+	time.sleep(3)
+	run.mark = len(run.log.speech())
+	run.end_stream("puzzle")
+	run.hear(f"^{re.escape(says['puzzle'])}$", "the puzzle's text")
+	started = time.monotonic()
+	while time.monotonic() - started < 60 and len(ALARM_LINE.findall(run.log.text())) < 3:
+		time.sleep(0.5)
+	text = run.log.text()
+	alarms = list(ALARM_LINE.finditer(text))
+	run.check("the alarm three times", [int(m.group(5)) for m in alarms] == [1, 2, 3], repr(alarms))
+	seconds = [
+		int(h) * 3600 + int(m) * 60 + int(s) + int(f) / 10 ** len(f)
+		for h, m, s, f, _n in (a.groups() for a in alarms)
+	]
+	gaps = [round(b - a, 2) for a, b in zip(seconds, seconds[1:])]
+	run.check(
+		"the rings 10 s apart (each 8 s long)",
+		len(gaps) == 2 and all(17.5 <= gap <= 21 for gap in gaps),
+		repr(gaps),
+	)
+	spoken_at = text.find(says["puzzle"])
+	run.check(
+		"the text after the first alarm", bool(alarms) and spoken_at > alarms[0].start(), f"{spoken_at}"
+	)
+	run.check("not the plain end", says["ended"] not in run.since_mark(), repr(run.since_mark()))
+	run.press_and_hear(
+		"nvda+control+shift+t", f"^{says['on']}$", "the add-on was off: the key switches it on"
+	)
+	run.end_stream("end")
+	run.hear(f"^{says['ended']}$", "the next live ends as usual", timeout=30)
 
 
 KEYEVENTF_UNICODE = 0x0004
@@ -1212,6 +1262,8 @@ SCENARIOS = {
 	"viewers": scenario_viewers,
 	"viewers-bg": lambda run: scenario_viewers(run, "bg"),
 	"viewers-live": scenario_viewers_live,
+	"puzzle": scenario_puzzle,
+	"puzzle-bg": lambda run: scenario_puzzle(run, "bg"),
 }
 
 

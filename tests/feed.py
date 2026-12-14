@@ -38,7 +38,7 @@ with adapter.library_scope():
 	from TikTokLive.client.errors import UserOfflineError
 	from TikTokLive.events import ConnectEvent, proto_events
 	from TikTokLive.proto.custom_proto import ControlAction
-	from TikTokLiveProto.v3.webcast.model.message import linkcore
+	from TikTokLiveProto.v3.webcast.model.message import PunishEventInfo, linkcore
 	from TikTokLiveProto.v3.webcast.model.message.linker import listchangemessage
 	from TikTokLiveProto.v3.webcast.model.message.common import Text as DisplayText
 	from TikTokLiveProto.v3.webcast.model.message.common import TextPiece, TextPieceUser
@@ -191,6 +191,18 @@ def live_ended():
 
 
 @_in_runtime
+def live_ended_by_puzzle():
+	"""The end of the user's live of 2026-12-12 evening: TikTok suspended it for
+	the puzzle his phone showed."""
+	return _message(
+		proto_events.ControlEvent(
+			action=ControlAction.STREAM_SUSPENDED,
+			punish_info=PunishEventInfo(punish_type="end_live", punish_reason="captcha"),
+		)
+	)
+
+
+@_in_runtime
 def frame(*messages):
 	"""Messages as one websocket frame, decoded the way the websocket loop decodes it."""
 	whole = proto.ProtoMessageFetchResult(messages=list(messages))
@@ -323,6 +335,9 @@ class _RecordingSounds:
 		self.played.append((event_name, play_file))
 		if on_complete:
 			on_complete()
+
+	def play_now(self, fname, gain=1.0):
+		self.played.append((fname, "now"))
 
 	def set_volume(self, volume):
 		pass
@@ -538,7 +553,7 @@ def run_session(
 	logged_before = len(support.logged)
 
 	def record(name, last=False):
-		def callback():
+		def callback(*args):
 			callbacks.append(name)
 			if last:
 				finished.set()

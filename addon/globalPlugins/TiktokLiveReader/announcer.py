@@ -1,7 +1,9 @@
 """What the add-on plays and says for an event: the event's sound first, then its
 text, which the speech reader passes to NVDA's speech while auto speak is on."""
 
+import array
 import functools
+import os
 import queue
 import threading
 import time
@@ -77,7 +79,7 @@ class SoundManager:
 				continue
 
 			if fname and play_file:
-				self._play_actual(fname)
+				self.play_now(fname)
 
 			if callback:
 				try:
@@ -90,10 +92,11 @@ class SoundManager:
 
 			self._queue.task_done()
 
-	def _play_actual(self, fname):
-		"""Play on the output device chosen in NVDA's settings at the add-on's own
-		volume (1.8 used winsound: the Windows default device, the volume applied
-		sample by sample in Python, F17)."""
+	def play_now(self, fname, gain=1.0):
+		"""Play to its end, on the calling thread, on the output device chosen in
+		NVDA's settings at the add-on's own volume (1.8 used winsound: the Windows
+		default device, the volume applied sample by sample in Python, F17), its
+		samples times ``gain``. ``fname`` is in the add-on's sounds, or a full path."""
 		fpath = self.sounds_dir / fname
 		if not fpath.exists():
 			return
@@ -106,6 +109,8 @@ class SoundManager:
 			with wave.open(str(fpath), "rb") as wav:
 				params = wav.getparams()
 				frames = wav.readframes(params.nframes)
+			if gain != 1 and params.sampwidth == 2:
+				frames = _louder(frames, gain)
 			# A speech player: NVDA applies its sound volume only to sounds players.
 			player = nvwave.WavePlayer(
 				channels=params.nchannels,
@@ -129,8 +134,57 @@ class SoundManager:
 			player.close()
 
 
+def _louder(frames, gain):
+	"""16-bit samples times ``gain``, clipped."""
+	samples = array.array("h")
+	samples.frombytes(frames)
+	return array.array("h", (max(-32768, min(32767, int(sample * gain))) for sample in samples)).tobytes()
+
+
 sound_manager = SoundManager(ADDON_DIR)
 settings_open = False
+
+# Windows' own ring, the user's choice; louder than the event sounds (plan item 8).
+PUZZLE_SOUND = Path(os.environ.get("WINDIR", r"C:\Windows")) / "Media" / "Ring10.wav"
+PUZZLE_GAIN = 4.5
+ALARM_TIMES = 3
+ALARM_PAUSE = 10
+
+
+class Alarm:
+	"""The puzzle's alarm: its sound ``ALARM_TIMES`` times, ``ALARM_PAUSE``
+	seconds apart, on a thread of its own and whatever the sound settings."""
+
+	def __init__(self):
+		self._stopped = None
+
+	def start(self, then=None):
+		"""Sound the alarm; ``then`` is called on the main thread after the first
+		sound."""
+		self.stop()
+		stopped = self._stopped = threading.Event()
+
+		def run():
+			for time_ in range(ALARM_TIMES):
+				if time_ and stopped.wait(ALARM_PAUSE):
+					return
+				try:
+					sound_manager.play_now(PUZZLE_SOUND, PUZZLE_GAIN)
+				except Exception:
+					log.debugWarning("TikTok Live Reader: the alarm's sound failed", exc_info=True)
+				log.io(f"TikTok Live Reader: the puzzle's alarm, {time_ + 1} of {ALARM_TIMES}")
+				if not time_ and then and not stopped.is_set():
+					wx.CallAfter(then)
+
+		threading.Thread(target=run, daemon=True).start()
+
+	def stop(self):
+		if self._stopped is not None:
+			self._stopped.set()
+			self._stopped = None
+
+
+alarm = Alarm()
 
 
 def set_settings_open(is_open):

@@ -208,24 +208,37 @@ class GlobalPlugin(NVDA_GlobalPlugin):
 			self._connected = False
 			ui.message(_("Attempting to connect..."))
 
-		def stop_session():
+		def stop_session(say_recording=True):
 			self._connectionToken = None
 			self.active = False
 			self._connected = False
-			self._stop_recording()
+			recording_stopped = self._stop_recording(say=say_recording)
 			self._unbind_nav()
 			session.disconnect()
 			self.speech_manager.stop()
+			return recording_stopped
 
 		def on_fail():
 			ui.message(_("Connection unsuccessful."))
 			stop_session()
 			self._cleanup_temp_files()
 
-		def on_live_end():
-			# Translators: Announced when the streamer has ended the live.
-			ui.message(_("The live has ended"))
-			stop_session()
+		def on_live_end(puzzle=False):
+			if puzzle:
+				# The alarm first, then what happened (the user's poll, 2026-12-14).
+				recording_stopped = stop_session(say_recording=False)
+
+				def say():
+					# Translators: Announced after an alarm when TikTok ended the live because the streamer's phone did not pass its inactivity check (a puzzle).
+					ui.message(_("TikTok ended the live after a failed inactivity check."))
+					if recording_stopped:
+						ui.message(_("Recording stopped"))
+
+				announcer.alarm.start(then=say)
+			else:
+				# Translators: Announced when the streamer has ended the live.
+				ui.message(_("The live has ended"))
+				stop_session()
 			self._archive_session(self.settings.username)
 			self._cleanup_temp_files()
 
@@ -234,11 +247,11 @@ class GlobalPlugin(NVDA_GlobalPlugin):
 		def on_main_thread(callback):
 			# The connection thread reports; NVDA's speech and gestures belong to
 			# the main thread (F3). A report of a session switched off since is dropped.
-			def run():
+			def run(*args):
 				if self._connectionToken is token:
-					callback()
+					callback(*args)
 
-			return lambda: wx.CallAfter(run)
+			return lambda *args: wx.CallAfter(run, *args)
 
 		return tuple(on_main_thread(callback) for callback in (on_conn, on_retry, on_fail, on_live_end))
 
@@ -261,6 +274,7 @@ class GlobalPlugin(NVDA_GlobalPlugin):
 		self.active = not self.active
 		self._onLine = False
 		if self.active:
+			announcer.alarm.stop()
 			self._bind_nav()
 			if self.settings.clear_on_start:
 				# The files are cleared on connecting, so is where navigation stopped (F41).
@@ -475,11 +489,13 @@ class GlobalPlugin(NVDA_GlobalPlugin):
 			self.settings.username, self.settings.record_quality, self.settings.recordings_folder, done, lost
 		)
 
-	def _stop_recording(self):
+	def _stop_recording(self, say=True):
 		self._recordingWanted = False
-		if self.recording.stop():
+		stopped = self.recording.stop()
+		if stopped and say:
 			# Translators: Announced when the recording of the live stops.
 			ui.message(_("Recording stopped"))
+		return stopped
 
 	def _turn_off_auto_recording(self):
 		self.settings.record_on_connect = False
@@ -848,6 +864,7 @@ class GlobalPlugin(NVDA_GlobalPlugin):
 	def terminate(self):
 		inputCore.decide_executeGesture.unregister(self._note_gesture)
 		try:
+			announcer.alarm.stop()
 			self.recording.stop()
 			session.disconnect()
 			if hasattr(self, "speech_manager"):

@@ -142,8 +142,9 @@ def event_classes():
 
 def new_client(username, classes, deliver, on_connected, on_live_end):
 	"""A connection to ``username``'s live that calls ``deliver`` with each of the
-	add-on's events, ``on_connected()`` when connected and ``on_live_end()`` when
-	the live ends."""
+	add-on's events, ``on_connected()`` when connected and ``on_live_end(puzzle)``
+	when the live ends, ``puzzle`` telling whether TikTok ended it for its
+	verification puzzle."""
 	with library_scope():
 		client = classes["TikTokLiveClient"](unique_id=username)
 
@@ -191,7 +192,7 @@ def new_client(username, classes, deliver, on_connected, on_live_end):
 				deliver(events.LiveStart(0, started))
 
 		async def live_ended(library_event):
-			on_live_end()
+			on_live_end(ended_by_puzzle(library_event))
 
 		client.add_listener(classes["ConnectEvent"], connected)
 		if classes["LiveEndEvent"]:
@@ -442,6 +443,13 @@ def _room(event):
 		elif getattr(piece, "string_value", ""):
 			number = piece.string_value
 	return events.FanClubJoin(message_id(event), user, number)
+
+
+def ended_by_puzzle(event):
+	"""Whether TikTok ended the live because the host's phone did not pass its
+	verification puzzle: the end's punishment names a captcha."""
+	punish = getattr(event, "punish_info", None)
+	return getattr(punish, "punish_reason", "") == "captcha"
 
 
 def _paused(event):

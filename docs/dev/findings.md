@@ -428,7 +428,7 @@ are right.
 
 GPT-6.3-Astra read the whole code before 2.0 was published, at the user's wish
 (20 findings, checked in the code before they were taken), and then the fixes
-themselves (10 more, all taken, in the same items below). Fixed on 2026-12-27,
+themselves twice (10 and 2 more, all taken, in the same items below). Fixed on 2026-12-27,
 each with a test that failed before:
 
 - F52 The text files could be lost while the folder or a file was out of reach
@@ -440,10 +440,12 @@ each with a test that failed before:
   check writes the line once the folder is back. Lines for a file not read yet
   wait in memory (`store._waiting`) and follow what it holds. A session starting
   reads the files anew: renaming in the settings between two lives left their
-  old text in memory, and it would have been written over changes made by hand.
+  old text in memory, and it would have been written over changes made by hand
+  (closing NVDA did so too; it checks the files only after a session).
 - F53 With the chosen folder out of reach, the default one stands in, and what
   it held from earlier lives was cleared; it goes to its Backups first, and is not
-  cleared when any file could not be read or copied (`store.put_aside`). Opening
+  cleared when any file could not be read or copied (`store.put_aside`): the
+  live then gets a folder of its own there, named by the time. Opening
   the settings meanwhile put the default folder in place of the chosen one.
 - F54 A settings file missing or unreadable when the add-on was switched on
   meant the defaults, so the text files were cleared with "clear on start" off;

@@ -190,6 +190,14 @@ class OutOfReach(unittest.TestCase):
 		self.assertTrue(store.put_aside())
 		self.assertFalse((self.folder / store.BACKUPS_DIR_NAME).exists())
 
+	def test_closing_nvda_without_a_session_writes_nothing(self):
+		self.assertTrue(
+			store.rewrite(store.COMMENTS, lambda line: "named anew" if line == "kept 1" else None)
+		)
+		self.file.write_text("by hand\n", encoding="utf-8")
+		store.stop_guarding()
+		self.assertEqual(self.lines(), ["by hand"])
+
 	def test_a_new_session_reads_the_files_again(self):
 		# Renaming in the settings between two lives left the old text in memory.
 		self.assertTrue(

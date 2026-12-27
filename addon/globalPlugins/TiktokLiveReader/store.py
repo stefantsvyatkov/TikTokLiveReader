@@ -178,7 +178,8 @@ def stop_guarding():
 		running, _guard = _guard, None
 		if running is not None:
 			running.stopped.set()
-	check()
+	if running is not None:
+		check()
 	forget()
 
 
@@ -325,6 +326,20 @@ def put_aside():
 	except Exception:
 		log.warning("TikTok Live Reader: the earlier text files stay, they were not copied", exc_info=True)
 		return False
+
+
+def start_apart():
+	"""Use a new folder in this one, whose files must stay as they are; False when it
+	cannot be made."""
+	apart = folder / datetime.datetime.now().strftime("%Y-%m-%d %H-%M-%S")
+	try:
+		apart.mkdir()
+	except OSError:
+		log.warning("TikTok Live Reader: no new folder for the text files", exc_info=True)
+		return False
+	set_folder(apart)
+	ensure_files_exist()
+	return True
 
 
 def _archive(username, texts):

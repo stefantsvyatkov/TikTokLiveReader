@@ -711,16 +711,21 @@ class FoldersAndFilesOutOfReach(PluginTest):
 	def test_what_cannot_be_put_aside_is_not_cleared(self):
 		default = f.fresh_log_dir()
 		default.mkdir(parents=True)
-		(default / "comments.txt").write_text("an earlier live\n", encoding="utf-8")
+		for name in ("comments.txt", "stats.txt", "top gifters.txt"):
+			(default / name).write_text("an earlier live\n", encoding="utf-8")
 		# Backups cannot be made where a file has its name.
 		(default / "Backups").write_text("", encoding="utf-8")
 		with mock.patch.object(settings, "DEFAULT_LOG_DIR", default):
 			plugin, _log_dir = make_plugin(
 				main={"text_files_destination": str(default / "Backups" / "texts")}
 			)
-			self.start(plugin, f.comment(alice, "now"), lines=2)
-			self.assertEqual(self.read(plugin, "comments.txt")[0], "an earlier live")
+			self.start(plugin, f.comment(alice, "now"), lines=1)
 			plugin.script_toggleActive(None)
+			self.assertEqual(store.folder.parent, default)
+			self.assertIn("now", self.read(plugin, "comments.txt")[0])
+			self.assertTrue(self.read(plugin, "stats.txt"))
+			for name in ("comments.txt", "stats.txt", "top gifters.txt"):
+				self.assertEqual((default / name).read_text(encoding="utf-8"), "an earlier live\n", name)
 
 	def test_settings_that_could_not_be_saved_are_the_ones_used(self):
 		plugin, log_dir = make_plugin()

@@ -180,7 +180,7 @@ def connect(
 		pipeline.reset_accumulators()
 		# The default folder stands in for one out of reach: what it holds is of
 		# earlier lives, and is cleared only once it is in its Backups.
-		if store.folder == chosen_folder or store.put_aside():
+		if store.folder == chosen_folder or store.put_aside() or store.start_apart():
 			store.clear_all()
 			viewers.forget_lines()
 		pipeline.update_stats_file(force=True)

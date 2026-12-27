@@ -100,6 +100,10 @@ class GlobalPlugin(NVDA_GlobalPlugin):
 		self.settings = settings.load_and_complete()
 		viewers.load()
 		self._sessionConnected = False
+		# (folder, user) of a session whose files could not be archived.
+		self._unarchived = None
+		# The live whose top lists navigation has positions in.
+		self._topListsRoom = None
 		self.recording = recorder.LiveRecording()
 		# Connected to the live now (not while retrying), and whether the session
 		# should be recording, which a reconnection then starts again.
@@ -201,6 +205,7 @@ class GlobalPlugin(NVDA_GlobalPlugin):
 		def on_conn():
 			self._ensure_temp_files_exist()
 			self._sessionConnected = True
+			self._follow_top_lists()
 			# Translators: Announced when successfully connected to a TikTok live. {username} is the streamer's name.
 			ui.message(_("Connected to user: {username}").format(username=self.settings.username))
 			self._connected = True
@@ -263,10 +268,29 @@ class GlobalPlugin(NVDA_GlobalPlugin):
 		return tuple(on_main_thread(callback) for callback in (on_conn, on_retry, on_fail, on_live_end))
 
 	def _archive_session(self, username):
-		if not self.settings.backup_sessions or not self._sessionConnected:
+		connected, self._sessionConnected = self._sessionConnected, False
+		if connected and self.settings.backup_sessions and not store.archive_session(username):
+			self._unarchived = (store.folder, username)
+
+	def _use_text_folder(self):
+		"""Before connecting, which may clear the files: a session that could not be
+		archived as it ended (its folder was out of reach) is archived now."""
+		store.set_folder(self.settings.text_files_destination)
+		if self._unarchived and self._unarchived[0] == store.folder:
+			if store.archive_session(self._unarchived[1]):
+				self._unarchived = None
+
+	def _follow_top_lists(self):
+		"""The top lists of another live are new ones, and so is where navigation
+		stopped in them."""
+		if self._topListsRoom == pipeline.counted_room:
 			return
-		self._sessionConnected = False
-		store.archive_session(username)
+		self._topListsRoom = pipeline.counted_room
+		for i, (_label, filename) in enumerate(FILES):
+			if filename in (store.TOP_GIFTERS, store.TOP_LIKES):
+				self.filePositions[i] = -1
+				if i == self.currentFileIndex:
+					self.index = -1
 
 	@script(description=_("Toggle TikTok Live Reader on or off"))
 	def script_toggleActive(self, gesture):
@@ -293,7 +317,7 @@ class GlobalPlugin(NVDA_GlobalPlugin):
 			ui.message(_("TikTok Live Reader On"))
 
 			on_conn, on_retry, on_fail, on_live_end = self._connection_callbacks()
-			store.set_folder(self.settings.text_files_destination)
+			self._use_text_folder()
 			session.connect(
 				username=self.settings.username,
 				on_connect=on_conn,
@@ -437,7 +461,7 @@ class GlobalPlugin(NVDA_GlobalPlugin):
 						self.speech_manager.start()
 
 					on_conn, on_retry, on_fail, on_live_end = self._connection_callbacks()
-					store.set_folder(self.settings.text_files_destination)
+					self._use_text_folder()
 					session.connect(
 						username=self.settings.username,
 						on_connect=on_conn,

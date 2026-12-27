@@ -489,6 +489,17 @@ each with a test that failed before:
   switching off and on. A live is told by its room id, known before its first
   event (`pipeline.connected`; the five lives of his recorded each had their
   own). The top lists' files, always written whole, are emptied then.
+- F66 Astra's review of F64 and F65, the same day:
+  - a live restarted while connecting again lost the likes still being summed and
+    the top lists of the one before: that one is finished first, and archived when
+    archiving is on. The lines of both stay in the text files;
+  - a session whose folder was out of reach as it ended was never archived, and
+    clearing at the next start lost it: it is archived before that start clears.
+    Not across a restart of NVDA;
+  - a top list on its way to its file came back after the list was emptied;
+  - with archiving switched on after a live, a connection never made was archived
+    in that live's place;
+  - navigation in the top lists went on from its place in another live's (as F41).
 
 Navigation no longer waits while a slow folder holds a writer at its file, but
 making, clearing and archiving the files is still done by the main thread. Not

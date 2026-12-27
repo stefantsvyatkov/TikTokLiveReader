@@ -278,7 +278,7 @@ class _ReplayClient(TikTokLive.TikTokLiveClient):
 			raise UserOfflineError()
 		if session.end == "refused":
 			raise ConnectionError("replay made no connection")
-		self._room_id = session.room
+		self._room_id = session.room + (session.end == "restart" and session.dropped)
 
 		async def room_info(*args, **kwargs):
 			if isinstance(session.room_info, Exception):
@@ -299,7 +299,7 @@ class _ReplayClient(TikTokLive.TikTokLiveClient):
 	async def _replay(self, session):
 		recorded_connect = any(getattr(item, "is_first", False) for item in session.frames)
 		if not recorded_connect:
-			self.emit(ConnectEvent.get_type(), ConnectEvent(unique_id="host", room_id=session.room))
+			self.emit(ConnectEvent.get_type(), ConnectEvent(unique_id="host", room_id=self._room_id))
 			await self.wait_for_complete()
 		if session.past_grace_period:
 			pipeline.connection_time = (session.clock or time).time() - 60
@@ -313,13 +313,13 @@ class _ReplayClient(TikTokLive.TikTokLiveClient):
 			async for event in self._parse_webcast_response(item):
 				self.emit(event.get_type(), event)
 			await self.wait_for_complete()
-		if session.end in ("drop", "drop-offline") and not session.dropped:
+		if session.end in ("drop", "drop-offline", "restart") and not session.dropped:
 			session.dropped = True
 			raise ConnectionError("replay dropped the connection once")
 		if session.end == "close" and not session.dropped:
 			session.dropped = True
 			return
-		if session.end in ("hold", "drop", "close"):
+		if session.end in ("hold", "drop", "close", "restart"):
 			while not session.release.is_set():
 				await asyncio.sleep(0.02)
 		if session.end == "error":
@@ -360,8 +360,9 @@ class Session:
 	"hold" (stays connected until ``release`` is set), "drop" (the first
 	connection drops, the next holds), "close" (the first connection ends
 	cleanly while the live goes on, the next holds), "drop-offline" (the first
-	connection drops and connecting again finds the user offline) or "refused" (no
-	connection is made). ``room`` is the live's id."""
+	connection drops and connecting again finds the user offline), "restart" (the
+	first connection drops, the next holds in another live of the user) or "refused"
+	(no connection is made). ``room`` is the live's id."""
 
 	frames: list
 	end: str = "clean"

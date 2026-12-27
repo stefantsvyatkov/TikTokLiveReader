@@ -69,7 +69,7 @@ visitors = set()
 viewer_count = 0
 total_viewers = 0
 # The room of the live all these are of: each live has a room of its own.
-_counted_room = None
+counted_room = None
 # Lines of earlier sessions in kept text files: the history TikTok sends on
 # connecting is not logged again.
 _comments_logged_before = BoundedSet(MAX_TRACKED_ITEMS)
@@ -86,6 +86,9 @@ _unnamed_applicants = {}
 NAME_WAIT = 5.0
 
 _stats_lock = threading.Lock()
+# Held while the top lists are written or emptied: a list on its way to its file
+# would come back after it was emptied.
+_top_lock = threading.Lock()
 _stats_dirty = False
 _stats_last_write = 0.0
 
@@ -235,19 +238,34 @@ def remember_logged():
 		log.debugWarning("TikTok Live Reader: reading the kept text files", exc_info=True)
 
 
-def connected(room):
+def connected(room, username, again=False):
 	"""Connected to the live in ``room``: the counters and the top lists go on in the
-	live they are of, also after switching off and on, and start from zero in another."""
-	global _counted_room
-	if room == _counted_room:
+	live they are of, also after switching off and on, and start from zero in another.
+	``again``: the connection had been lost, and ``username`` may have started another
+	live meanwhile; the one before is then finished as any that ended."""
+	global counted_room
+	if room == counted_room:
 		return
-	_counted_room = room
+	if again:
+		finish()
+		if _settings.backup_sessions:
+			store.archive_session(username)
+	counted_room = room
 	_reset_counters()
 	for name in (store.TOP_GIFTERS, store.TOP_LIKES):
 		try:
 			store.write(name, "")
 		except OSError:
 			log.debugWarning(f"TikTok Live Reader: clearing {name}", exc_info=True)
+	update_stats_file(force=True)
+
+
+def finish():
+	"""The live is over: write the likes still being summed and the top lists,
+	otherwise written only every 10 s (F11, F12)."""
+	like_manager.flush_pending()
+	write_top_files()
+	# Written again for the final duration, also when nothing else changed.
 	update_stats_file(force=True)
 
 
@@ -265,9 +283,10 @@ def _reset_counters():
 	global total_viewers, total_comments, total_shares, total_gifts, live_started, connected_at
 	# Likes still being summed go with the lists that name their people.
 	like_manager.stop()
-	top_gifters = {}
-	top_likers = {}
-	_top_people.clear()
+	with _top_lock:
+		top_gifters = {}
+		top_likers = {}
+		_top_people.clear()
 	total_likes = 0
 	total_followers = 0
 	total_diamonds = 0
@@ -350,6 +369,11 @@ def top_list(counts):
 
 
 def write_top_files():
+	with _top_lock:
+		_write_top_files()
+
+
+def _write_top_files():
 	try:
 		for name, counts, line in (
 			(store.TOP_GIFTERS, top_gifters, "{user}: {count} diamonds"),

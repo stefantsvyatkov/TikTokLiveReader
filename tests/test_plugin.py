@@ -48,9 +48,9 @@ def said(text):
 
 
 class PluginTest(unittest.TestCase):
-	def start(self, plugin, *frames, lines=None, end="hold"):
+	def start(self, plugin, *frames, lines=None, end="hold", room=1):
 		"""Switch on with a held replay; wait until connected and ``lines`` comments are logged."""
-		self.replay = f.replaying(*frames, end=end)
+		self.replay = f.replaying(*frames, end=end, room=room)
 		self.replay.__enter__()
 		self.addCleanup(self.stop, plugin)
 		plugin.script_toggleActive(None)
@@ -327,6 +327,33 @@ class Positions(PluginTest):
 		plugin.script_nextItem(None)
 		self.assertRegex(support.spoken[-1], r"^Bob: new  .* \(1 of 2\)$")
 
+	def test_top_lists_of_another_live_are_read_from_their_first_line(self):
+		top = [name for _label, name in G.FILES].index("top gifters.txt")
+		for elsewhere, room in ((True, 41), (False, 43)):
+			with self.subTest(elsewhere=elsewhere):
+				plugin, _ = make_plugin(behavior={"clear_on_start": False})
+				gifts = [f.gift(f.user(name), "Rose", 5, 1) for name in ("Alice", "Bob", "Carol")]
+				self.start(plugin, *gifts, room=room)
+				self.assertTrue(f.wait_until(lambda: len(self.read(plugin, "gifts.txt")) == 3))
+				f.pipeline.write_top_files()
+				while plugin.currentFileIndex != top:
+					plugin.script_nextFile(None)
+				plugin.script_lastItem(None)
+				self.assertRegex(support.spoken[-1], r"\(3 of 3\)$")
+				if elsewhere:
+					plugin.script_nextFile(None)
+				self.stop(plugin)
+
+				support.spoken.clear()
+				self.start(plugin, f.gift(bob, "Rose", 5, 2), room=room + 1)
+				self.assertTrue(f.wait_until(lambda: len(self.read(plugin, "gifts.txt")) == 4))
+				f.pipeline.write_top_files()
+				if elsewhere:
+					plugin.script_prevFile(None)
+				plugin.script_nextItem(None)
+				self.assertEqual(support.spoken[-1], "Bob: 10 diamonds (1 of 1)")
+				self.stop(plugin)
+
 
 class Clearing(PluginTest):
 	def setUp(self):
@@ -458,6 +485,49 @@ class Archiving(PluginTest):
 			self.assertTrue(f.wait_until(lambda: self.archives(log_dir)))
 		(folder,) = self.archives(log_dir)
 		self.assertIn("keep me", (folder / "comments.txt").read_text(encoding="utf-8"))
+
+	def test_a_live_restarted_while_connecting_again_is_finished_first(self):
+		self.addCleanup(setattr, f.addon_session, "RETRY_PAUSE", f.addon_session.RETRY_PAUSE)
+		f.addon_session.RETRY_PAUSE = 0.1
+		plugin, log_dir = make_plugin(behavior={"backup_sessions": True})
+		self.start(plugin, f.gift(alice, "Rose", 5, 2), f.like(bob, 3, 3), end="restart")
+		self.assertTrue(f.wait_until(lambda: support.spoken.count("Connected to user: host") == 2))
+		(folder,) = self.archives(log_dir)
+		self.assertIn("Bob: 3 likes", (folder / "likes.txt").read_text(encoding="utf-8"))
+		self.assertEqual((folder / "top gifters.txt").read_text(encoding="utf-8"), "Alice: 10 diamonds\n")
+		self.assertEqual((folder / "top likes.txt").read_text(encoding="utf-8"), "Bob: 3\n")
+		self.assertIn("Diamonds: 10", (folder / "stats.txt").read_text(encoding="utf-8"))
+		self.assertEqual((self.read(plugin, "top gifters.txt"), self.read(plugin, "top likes.txt")), ([], []))
+		self.assertIn("Diamonds: 0", self.read(plugin, "stats.txt"))
+
+	def test_a_session_that_could_not_be_archived_is_before_its_files_are_cleared(self):
+		plugin, log_dir = make_plugin(behavior={"backup_sessions": True})
+		self.start(plugin, f.comment(alice, "keep me"), lines=1)
+		with mock.patch.object(store, "_archive", side_effect=OSError("out of reach")):
+			plugin.script_toggleActive(None)
+		self.assertEqual(self.archives(log_dir), [])
+		self.replay.__exit__(None, None, None)
+		support.spoken.clear()
+		with f.replaying(end="hold", room=2):
+			plugin.script_toggleActive(None)
+			self.assertTrue(f.wait_until(said("Connected to user: host")))
+			(folder,) = self.archives(log_dir)
+			self.assertIn("keep me", (folder / "comments.txt").read_text(encoding="utf-8"))
+			self.assertEqual(self.read(plugin, "comments.txt"), [])
+			plugin.script_toggleActive(None)
+		self.assertEqual(len(self.archives(log_dir)), 2)
+
+	def test_a_connection_never_made_is_not_taken_for_an_earlier_one(self):
+		plugin, log_dir = make_plugin(behavior={"retry_count": 1})
+		self.start(plugin, f.comment(alice, "x"), lines=1)
+		plugin.script_toggleActive(None)
+		self.replay.__exit__(None, None, None)
+		plugin._apply_settings(dataclasses.replace(plugin.settings, backup_sessions=True))
+		with f.replaying(end="refused"):
+			plugin.script_toggleActive(None)
+			self.assertTrue(f.wait_until(said("Connection unsuccessful.")))
+		time.sleep(0.2)
+		self.assertEqual(self.archives(log_dir), [])
 
 	def test_closing_nvda_archives_an_active_session(self):
 		plugin, log_dir = make_plugin(behavior={"backup_sessions": True})

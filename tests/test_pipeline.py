@@ -1,5 +1,6 @@
 """What a live session writes, says and plays: behavior to keep."""
 
+import threading
 import unittest
 from unittest import mock
 
@@ -208,6 +209,29 @@ class ConnectionLifecycle(unittest.TestCase):
 		self.assertEqual((second.stats["total_comments"], second.stats["total_diamonds"]), (1, 0))
 		self.assertEqual((second.files["top gifters.txt"], second.files["top likes.txt"]), ([], []))
 		self.assertIn("Comments: 1", second.files["stats.txt"])
+
+	def test_a_top_list_being_written_does_not_come_back_in_another_live(self):
+		f.run_session(f.gift(alice, "Rose", 5, 2), settings={"behavior": {"clear_on_start": False}}, room=31)
+		ranking, go_on = threading.Event(), threading.Event()
+		ranked = f.pipeline._ranked
+
+		def slow(counts):
+			answer = ranked(counts)
+			ranking.set()
+			go_on.wait(5)
+			return answer
+
+		with mock.patch.object(f.pipeline, "_ranked", slow):
+			writer = threading.Thread(target=f.pipeline.write_top_files)
+			writer.start()
+			self.assertTrue(ranking.wait(5))
+			connecting = threading.Thread(target=f.pipeline.connected, args=(32, "host"))
+			connecting.start()
+			connecting.join(0.3)
+			go_on.set()
+			writer.join(5)
+			connecting.join(5)
+		self.assertEqual(f.store.read_text("top gifters.txt"), "")
 
 	def test_counters_go_on_in_the_same_live(self):
 		off = {"behavior": {"clear_on_start": False}}

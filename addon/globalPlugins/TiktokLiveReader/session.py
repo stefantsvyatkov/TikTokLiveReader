@@ -81,7 +81,7 @@ def _runner(run, username, on_connect_cb, on_retry_cb, on_fail_cb, max_attempts=
 		nonlocal attempts, connected_once
 		if not run.active:
 			return
-		pipeline.connected(room)
+		pipeline.connected(room, username, again=connected_once)
 		attempts = 0
 		connected_once = True
 		pipeline.connection_time = time.time()
@@ -209,12 +209,8 @@ def disconnect():
 	# wrote the stats again, its duration counted on to that moment (F43).
 	if run is not None:
 		run.end()
-		# Written before the plugin archives the files: likes still being summed and
-		# the top lists, otherwise written only every 10 s (F11, F12).
-		pipeline.like_manager.flush_pending()
-		pipeline.write_top_files()
-		# Written again for the final duration, also when nothing else changed.
-		pipeline.update_stats_file(force=True)
+		# Before the plugin archives the files.
+		pipeline.finish()
 		store.guard_a_while()
 		viewers.save_lines()
 	pipeline.like_manager.stop()

@@ -76,6 +76,8 @@ This section includes the following settings:
 <li>Clean usernames - This option removes unnecessary elements from usernames. Many TikTok users use emojis and Unicode symbols that impede screen readers. When enabled, names are stripped down to only Latin and Cyrillic letters, numbers, and punctuation. If nothing is left of a name, the user's TikTok username is used instead.</li>
 <li>Archive each live session - Copies each completed session to a dated subfolder in Backups when the add-on is turned off.</li>
 <li>Connection retry count - Defines how many times the add-on should try to connect to the live stream.</li>
+<li>Export settings - Saves all settings to a file, together with renamed and permanently ignored viewers.</li>
+<li>Import settings - Loads settings and viewers from an exported file. The viewers are added to the existing ones. If a folder in the file does not exist on this computer, the current one is kept.</li>
 </ul>
 
 <h3 align="center">Events</h3>
@@ -97,6 +99,8 @@ This section determines which live events will trigger short audio cues. For thi
 
 Sounds and messages are played in the order they arrive, with a pause of one second between them, even during busy live streams. The sound and auto-speak functions work independently.
 
+<p>If TikTok ends the live after a failed inactivity check, the add-on sounds an alarm, even when sounds are turned off. The check is a puzzle that appears on the host's phone. The alarm plays 3 times with a 10-second pause, and the reason is announced after the first one.</p>
+
 <h3 align="center">Live recordings</h3>
 
 This section determines how sessions are recorded. The following settings are available:
@@ -109,14 +113,19 @@ This section determines how sessions are recorded. The following settings are av
 
 Recording needs FFmpeg, a free program. The first time recording is turned on, the add-on asks whether to download FFmpeg (about 109 MB). It is installed into NVDA's configuration folder.
 
-<h3 align="center">Ignored viewers</h3>
+<h3 align="center">Viewers</h3>
 
-This section lists viewers whose events are permanently ignored. The following controls are available:
+This section lists viewers you have renamed or added to the Ignored list. The following controls are available:
 
 <ul>
-<li>Profiles - Shows the names of permanently ignored viewers.</li>
-<li>Remove - Stops ignoring the selected viewer. The change takes effect when the settings are saved.</li>
+<li>Renamed - Shows the names you have assigned, together with the original name and TikTok username.</li>
+<li>Rename - Changes the name of the selected viewer.</li>
+<li>Restore original name - Restores the name of the selected viewer.</li>
+<li>Ignored - Shows the names of permanently ignored viewers.</li>
+<li>Remove - Stops ignoring the selected viewer.</li>
 </ul>
+
+Changes in this section take effect when the settings are saved.
 
 <h2 align="center">How to use the add-on</h2>
 
@@ -146,7 +155,7 @@ It can be opened from any line in the text files that contains a viewer's activi
 <ul>
 <li>Rename - Assigns a name of your choice to the viewer. The add-on remembers it for future lives and uses it in text files, automatic speech and so on. Previously recorded lines keep the old name.</li>
 <li>Restore original name - Appears after renaming and restores the viewer's name from TikTok.</li>
-<li>Ignore - Lets you ignore a viewer only during the current live or permanently. Their events are no longer recorded, announced, or accompanied by sounds, and they are excluded from the top lists. However, their activity is still counted in stats.txt. Temporary ignoring lasts until the next live starts. Permanently ignored viewers appear in the Ignored viewers settings tab.</li>
+<li>Ignore - Lets you ignore a viewer only during the current live or permanently. Their events are no longer recorded, announced, or accompanied by sounds, and they are excluded from the top lists. However, their activity is still counted in stats.txt. Temporary ignoring lasts until the next live starts. Permanently ignored viewers appear in the Viewers settings tab.</li>
 <li>Stop ignoring - Appears for viewers who are already ignored.</li>
 <li>Copy profile link.</li>
 <li>Open in browser - Shows it in the default browser.</li>
@@ -179,7 +188,9 @@ The add-on identifies viewers by their TikTok accounts. For lines without viewer
 <ol>
 <li>Live streams can now be recorded as video or audio files. Recording has its own settings tab and can be started or stopped with NVDA+Shift+Control+E.</li>
 <li>Added a viewer menu, opened with Applications or Shift+F10 on any line containing viewer information. It allows renaming, ignoring a viewer's events, and copying or opening their TikTok profile link.</li>
-<li>A new Ignored viewers tab in the settings. It shows the profiles selected for permanent ignoring.</li>
+<li>A new Viewers tab in the settings. It lists renamed and permanently ignored viewers. Names can be changed or restored, and ignoring can be stopped.</li>
+<li>Settings can now be exported to a file and imported on another computer. Renamed and permanently ignored viewers are included.</li>
+<li>When TikTok ends a live after a failed inactivity check, the add-on sounds an alarm and announces the reason.</li>
 <li>The add-on now announces when a live with age restrictions cannot be recorded.</li>
 <li>Reposts are now handled like regular shares, with each action identified in shares.txt.</li>
 <li>Added a Fan club members checkbox to the Events, Auto speak, and Sounds settings. New members can be logged in events.txt, announced automatically, and reported with a dedicated sound.</li>

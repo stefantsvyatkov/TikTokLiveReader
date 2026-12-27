@@ -76,6 +76,8 @@ Bagian ini mencakup pengaturan berikut:
 <li>Bersihkan nama pengguna - Opsi ini menghapus elemen yang tidak perlu dari nama pengguna. Banyak pengguna TikTok menggunakan emoji dan simbol Unicode yang menghambat screen reader. Saat aktif, nama hanya akan berisi huruf Latin dan Sirilik, angka, dan tanda baca. Jika tidak ada yang tersisa dari sebuah nama, username TikTok pengguna tersebut yang digunakan.</li>
 <li>Arsipkan setiap sesi live - Menyalin setiap sesi yang selesai ke subfolder bertanggal dalam Backups saat add-on dimatikan.</li>
 <li>Jumlah percobaan koneksi - Menentukan berapa kali add-on mencoba tersambung ke siaran live.</li>
+<li>Ekspor pengaturan - Menyimpan semua pengaturan ke file, beserta penonton yang namanya diganti dan yang diabaikan secara permanen.</li>
+<li>Impor pengaturan - Memuat pengaturan dan penonton dari file yang diekspor. Penonton ditambahkan ke daftar yang sudah ada. Jika suatu folder dalam file tidak ada di komputer ini, folder saat ini dipertahankan.</li>
 </ul>
 
 <h3 align="center">Peristiwa</h3>
@@ -97,6 +99,8 @@ Bagian ini menentukan peristiwa live mana yang akan memicu isyarat audio pendek.
 
 Suara dan pesan diputar sesuai urutan kedatangannya, dengan jeda satu detik di antaranya, bahkan saat live ramai. Fungsi suara dan bicara otomatis bekerja secara independen.
 
+<p>Jika TikTok mengakhiri live setelah pemeriksaan ketidakaktifan gagal, add-on membunyikan alarm, bahkan saat suara dinonaktifkan. Pemeriksaan itu berupa teka-teki yang muncul di ponsel host. Alarm berbunyi 3 kali dengan jeda 10 detik, dan alasannya diumumkan setelah bunyi pertama.</p>
+
 <h3 align="center">Rekaman live</h3>
 
 Bagian ini menentukan cara sesi direkam. Pengaturan berikut tersedia:
@@ -109,14 +113,19 @@ Bagian ini menentukan cara sesi direkam. Pengaturan berikut tersedia:
 
 Perekaman memerlukan FFmpeg, sebuah program gratis. Saat perekaman diaktifkan untuk pertama kali, add-on menanyakan apakah FFmpeg akan diunduh (sekitar 109 MB). FFmpeg diinstal di folder konfigurasi NVDA.
 
-<h3 align="center">Penonton yang diabaikan</h3>
+<h3 align="center">Penonton</h3>
 
-Bagian ini mencantumkan penonton yang peristiwanya diabaikan secara permanen. Kontrol berikut tersedia:
+Bagian ini mencantumkan penonton yang namanya Anda ganti atau yang Anda tambahkan ke daftar Diabaikan. Kontrol berikut tersedia:
 
 <ul>
-<li>Profil - Menampilkan nama penonton yang diabaikan secara permanen.</li>
-<li>Hapus - Berhenti mengabaikan penonton yang dipilih. Perubahan berlaku setelah pengaturan disimpan.</li>
+<li>Diganti nama - Menampilkan nama yang Anda berikan, beserta nama asli dan username TikTok.</li>
+<li>Ganti nama - Mengubah nama penonton yang dipilih.</li>
+<li>Kembalikan nama asli - Mengembalikan nama penonton yang dipilih.</li>
+<li>Diabaikan - Menampilkan nama penonton yang diabaikan secara permanen.</li>
+<li>Hapus - Berhenti mengabaikan penonton yang dipilih.</li>
 </ul>
+
+Perubahan di bagian ini berlaku setelah pengaturan disimpan.
 
 <h2 align="center">Cara menggunakan add-on</h2>
 
@@ -148,7 +157,7 @@ Menu ini dapat dibuka dari setiap baris di file teks yang berisi aktivitas penon
 <ul>
 <li>Ganti nama - Memberi penonton nama pilihan Anda. Add-on mengingatnya untuk live berikutnya dan menggunakannya di file teks, bicara otomatis, dan sebagainya. Baris yang sudah tercatat tetap memakai nama lama.</li>
 <li>Kembalikan nama asli - Muncul setelah penggantian nama dan mengembalikan nama penonton dari TikTok.</li>
-<li>Abaikan - Memungkinkan Anda mengabaikan penonton hanya selama live saat ini atau secara permanen. Peristiwanya tidak lagi dicatat, diumumkan, atau disertai suara, dan penonton itu dikeluarkan dari daftar teratas. Namun, aktivitasnya tetap dihitung di stats.txt. Pengabaian sementara berlaku sampai live berikutnya dimulai. Penonton yang diabaikan secara permanen muncul di tab pengaturan Penonton yang diabaikan.</li>
+<li>Abaikan - Memungkinkan Anda mengabaikan penonton hanya selama live saat ini atau secara permanen. Peristiwanya tidak lagi dicatat, diumumkan, atau disertai suara, dan penonton itu dikeluarkan dari daftar teratas. Namun, aktivitasnya tetap dihitung di stats.txt. Pengabaian sementara berlaku sampai live berikutnya dimulai. Penonton yang diabaikan secara permanen muncul di tab pengaturan Penonton.</li>
 <li>Berhenti mengabaikan - Muncul untuk penonton yang sudah diabaikan.</li>
 <li>Salin tautan profil.</li>
 <li>Buka di peramban - Menampilkannya di peramban default.</li>
@@ -181,7 +190,9 @@ Add-on mengenali penonton dari akun TikTok mereka. Untuk baris tanpa informasi p
 <ol>
 <li>Live kini dapat direkam sebagai file video atau audio. Perekaman memiliki tab pengaturan sendiri dan dapat dimulai atau dihentikan dengan NVDA+Shift+Control+E.</li>
 <li>Menambahkan menu penonton, yang dibuka dengan Applications atau Shift+F10 pada setiap baris yang berisi informasi penonton. Menu ini memungkinkan mengganti nama, mengabaikan peristiwa penonton, serta menyalin atau membuka tautan profil TikTok mereka.</li>
-<li>Tab baru Penonton yang diabaikan di pengaturan. Tab ini menampilkan profil yang dipilih untuk diabaikan secara permanen.</li>
+<li>Tab baru Penonton di pengaturan. Tab ini menampilkan penonton yang namanya diganti dan yang diabaikan secara permanen. Nama dapat diubah atau dikembalikan, dan pengabaian dapat dihentikan.</li>
+<li>Pengaturan kini dapat diekspor ke file dan diimpor di komputer lain. Penonton yang namanya diganti dan yang diabaikan secara permanen juga disertakan.</li>
+<li>Saat TikTok mengakhiri live setelah pemeriksaan ketidakaktifan gagal, add-on membunyikan alarm dan mengumumkan alasannya.</li>
 <li>Add-on kini mengumumkan ketika live dengan batasan usia tidak dapat direkam.</li>
 <li>Repost kini diperlakukan seperti share biasa, dan setiap tindakan disebutkan di shares.txt.</li>
 <li>Menambahkan kotak centang Anggota klub penggemar ke pengaturan Peristiwa, Bicara otomatis, dan Suara. Anggota baru dapat dicatat di events.txt, diumumkan secara otomatis, dan ditandai dengan suara khusus.</li>

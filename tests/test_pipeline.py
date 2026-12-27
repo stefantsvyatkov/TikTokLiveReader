@@ -1,6 +1,7 @@
 """What a live session writes, says and plays: behavior to keep."""
 
 import unittest
+from unittest import mock
 
 from . import feed as f
 from . import support
@@ -193,6 +194,25 @@ class ConnectionLifecycle(unittest.TestCase):
 		first = f.run_session(f.comment(alice, "one"), settings=off)
 		second = f.run_session(f.comment(bob, "two"), settings=off, log_dir=first.log_dir)
 		self.assertEqual(logged(second, "comments.txt"), ["Alice: one", "Bob: two"])
+
+	def test_likes_of_an_earlier_session_are_not_reported_again(self):
+		# The second session's 2 likes were written as 7 when the files were kept.
+		off = {"behavior": {"clear_on_start": False}}
+		first = f.run_session(f.like(alice, 5, 5), settings=off)
+		second = f.run_session(f.like(alice, 2, 2), settings=off, log_dir=first.log_dir)
+		self.assertEqual(logged(second, "likes.txt"), ["Alice: 5 likes", "Alice: 2 likes"])
+
+	def test_clearing_forgets_the_likes_being_summed(self):
+		# They were written after clearing, by the viewer's id, and the next likes were lost.
+		pipeline = f.pipeline
+		pipeline.like_manager.add("7", 5)
+		pipeline.reset_accumulators()
+		reported = []
+		with mock.patch.object(pipeline.like_manager, "_report", lambda *likes: reported.append(likes)):
+			pipeline.like_manager.flush_pending()
+			pipeline.like_manager.add("7", 1)
+			pipeline.like_manager.flush_pending()
+		self.assertEqual(reported, [("7", 1)])
 
 	def test_history_already_in_kept_files_is_not_logged_again(self):
 		off = {"behavior": {"clear_on_start": False}}

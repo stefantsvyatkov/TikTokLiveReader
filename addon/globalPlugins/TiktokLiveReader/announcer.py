@@ -63,25 +63,26 @@ class SoundManager:
 		if not self._running:
 			self._queue = queue.Queue()
 			self._running = True
-			self._thread = threading.Thread(target=self._worker, daemon=True)
+			self._thread = threading.Thread(target=self._worker, args=(self._queue,), daemon=True)
 			self._thread.start()
 
 	def play(self, event_name, play_file=True, on_complete=None, post_delay=1.0):
 		fname = SOUND_FILES.get(event_name, f"{event_name}.wav")
 		self._queue.put((fname, play_file, on_complete, post_delay))
 
-	def _worker(self):
+	def _worker(self, tasks):
 		me = threading.current_thread()
 		while self._running and self._thread is me:
 			try:
-				fname, play_file, callback, post_delay = self._queue.get(timeout=1.0)
+				fname, play_file, callback, post_delay = tasks.get(timeout=1.0)
 			except queue.Empty:
 				continue
 
 			if fname and play_file:
 				self.play_now(fname)
 
-			if callback:
+			# Switched off during the sound: its text is of a session that is over.
+			if callback and self._running and self._thread is me:
 				try:
 					callback()
 				except Exception:
@@ -89,8 +90,6 @@ class SoundManager:
 
 			if post_delay > 0:
 				time.sleep(post_delay)
-
-			self._queue.task_done()
 
 	def play_now(self, fname, gain=1.0):
 		"""Play to its end, on the calling thread, on the output device chosen in
@@ -207,7 +206,7 @@ def announce(event_key, text, settings):
 	if settings_open:
 		return
 	sound_enabled = settings.play_sounds and settings.sounds.get(event_key, False)
-	speech_enabled = settings.auto_speak.get(event_key, False)
+	speech_enabled = settings.auto_speak_enabled and settings.auto_speak.get(event_key, False)
 	if sound_enabled or speech_enabled:
 		then_speak = functools.partial(queue_speech, text) if speech_enabled else None
 		sound_manager.play(event_key, play_file=sound_enabled, on_complete=then_speak)
@@ -246,36 +245,36 @@ class SpeechReader:
 
 	def __init__(self, delay=1.0):
 		self.delay = delay
-		self._running = False
-		self._thread = None
+		self._stopped = None
 
 	def start(self):
-		global _listening
-		if self._running:
+		global _listening, _speech
+		if self._stopped is not None:
 			return
-		forget_pending_speech()
+		# A queue of its own: a reader just stopped may still wait at the one before.
+		_speech = queue.Queue()
 		_listening = True
-		self._running = True
-		self._thread = threading.Thread(target=self._worker, daemon=True)
-		self._thread.start()
+		self._stopped = threading.Event()
+		threading.Thread(target=self._worker, args=(_speech, self._stopped), daemon=True).start()
 
 	def stop(self):
+		"""Stop at once: a text already on its way is not spoken any more."""
 		global _listening
 		_listening = False
-		self._running = False
-		if self._thread:
-			self._thread.join(timeout=1)
-			self._thread = None
+		if self._stopped is not None:
+			self._stopped.set()
+			self._stopped = None
 
-	def _worker(self):
-		me = threading.current_thread()
-		while self._running and self._thread is me:
+	def _worker(self, texts, stopped):
+		def speak(text):
+			if not stopped.is_set():
+				ui.message(text)
+
+		while not stopped.is_set():
 			try:
-				text = _speech.get(timeout=0.5)
+				text = texts.get(timeout=0.5)
 			except queue.Empty:
 				continue
-			if not self._running or self._thread is not me:
-				break
 			# Spoken on NVDA's main thread (F3).
-			wx.CallAfter(ui.message, text)
-			time.sleep(self.delay)
+			wx.CallAfter(speak, text)
+			stopped.wait(self.delay)

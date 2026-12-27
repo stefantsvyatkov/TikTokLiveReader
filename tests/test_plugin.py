@@ -4,6 +4,7 @@ import array
 import json
 import re
 import tempfile
+import threading
 import time
 import unittest
 from unittest import mock
@@ -427,6 +428,53 @@ class Recording(PluginTest):
 		plugin.recording = G.recorder.LiveRecording(room_info=lambda username: stream)
 		return plugin
 
+	def finished_recording(self):
+		"""The one recording, once FFmpeg has ended its file."""
+
+		def last_lines():
+			return [path.read_text(encoding="utf-8").splitlines()[-1:] for path in self.folder.iterdir()]
+
+		self.assertTrue(f.wait_until(lambda: last_lines() == [["done"]]), last_lines())
+		return next(self.folder.iterdir())
+
+	def test_a_start_stopped_at_once_does_not_undo_the_next(self):
+		# The first start's late "could not start" ended the second recording.
+		answers = [threading.Event(), threading.Event()]
+		waiting = iter(answers)
+		plugin = self.plugin()
+		stream = room_info({"hd": "https://cdn/hd.flv"})
+
+		def slow(username):
+			next(waiting).wait(5)
+			return stream
+
+		plugin.recording = G.recorder.LiveRecording(room_info=slow)
+		self.start(plugin)
+		for _press in range(3):
+			plugin.script_toggleRecording(None)
+			time.sleep(0.1)
+		answers[0].set()
+		time.sleep(0.5)
+		answers[1].set()
+		self.assertTrue(f.wait_until(said("Recording started")), support.spoken)
+		self.assertNotIn("Could not start recording", support.spoken)
+		plugin.script_toggleRecording(None)
+		self.assertEqual(support.spoken.count("Recording stopped"), 2)
+
+	def test_a_plugin_closed_starts_no_recording(self):
+		# NVDA's reports to the main thread may come after the plugin was closed.
+		waiting = []
+		plugin = self.plugin(auto_start=True)
+		with mock.patch.object(G.wx, "CallAfter", lambda function, *args: waiting.append((function, args))):
+			with f.replaying(end="hold"):
+				plugin.script_toggleActive(None)
+				self.assertTrue(f.wait_until(lambda: waiting))
+				plugin.terminate()
+			for function, args in waiting:
+				function(*args)
+		self.assertFalse(plugin.recording.active)
+		self.assertNotIn("Connected to user: host", support.spoken)
+
 	def test_the_command_needs_a_connection(self):
 		plugin = self.plugin()
 		plugin.script_toggleRecording(None)
@@ -439,7 +487,7 @@ class Recording(PluginTest):
 		self.assertTrue(f.wait_until(said("Recording started")), support.spoken)
 		plugin.script_toggleRecording(None)
 		self.assertIn("Recording stopped", support.spoken)
-		(recording,) = self.folder.iterdir()
+		recording = self.finished_recording()
 		self.assertRegex(recording.name, r"^\d{4}-\d\d-\d\d \d\d-\d\d-\d\d host\.mp4$")
 		self.assertIn("https://cdn/hd.flv", recording.read_text(encoding="utf-8"))
 		self.assertEqual(recording.read_text(encoding="utf-8").splitlines()[-1], "done")
@@ -450,7 +498,7 @@ class Recording(PluginTest):
 		self.assertTrue(f.wait_until(said("Recording started")), support.spoken)
 		plugin.script_toggleActive(None)
 		self.assertIn("Recording stopped", support.spoken)
-		(recording,) = self.folder.iterdir()
+		recording = self.finished_recording()
 		self.assertEqual(recording.suffix, ".mp3")
 		self.assertIn("https://cdn/ao.flv", recording.read_text(encoding="utf-8"))
 		self.assertIn(
@@ -473,8 +521,7 @@ class Recording(PluginTest):
 		self.assertEqual(support.spoken.count("Recording started"), 1)
 		self.assertTrue(plugin.recording.active)
 		plugin.script_toggleActive(None)
-		(recording,) = self.folder.iterdir()
-		self.assertEqual(recording.read_text(encoding="utf-8").splitlines()[-1], "done")
+		self.finished_recording()
 
 	def test_a_recording_that_cannot_go_on_is_said(self):
 		# F45: FFmpeg ended by itself and TikTok ended the room before it could be started again.
@@ -542,7 +589,61 @@ class Recording(PluginTest):
 		self.assertFalse(G.GlobalPlugin().settings.record_on_connect)
 
 
+class FoldersAndFilesOutOfReach(PluginTest):
+	def test_the_default_folder_standing_in_keeps_what_it_had(self):
+		default = f.fresh_log_dir()
+		default.mkdir(parents=True)
+		(default / "comments.txt").write_text("an earlier live\n", encoding="utf-8")
+		nowhere = default / "a file"
+		nowhere.write_text("", encoding="utf-8")
+		with mock.patch.object(settings, "DEFAULT_LOG_DIR", default):
+			plugin, _log_dir = make_plugin(main={"text_files_destination": str(nowhere / "texts")})
+			self.start(plugin, f.comment(alice, "now"), lines=1)
+			self.assertEqual(store.folder, default)
+			self.assertIn("now", self.read(plugin, "comments.txt")[0])
+			(kept,) = (default / "Backups").iterdir()
+			self.assertEqual((kept / "comments.txt").read_text(encoding="utf-8"), "an earlier live\n")
+			self.assertEqual(plugin.settings.text_files_destination, str(nowhere / "texts"))
+			plugin.script_toggleActive(None)
+
+	def test_a_missing_settings_file_does_not_clear_the_files(self):
+		plugin, log_dir = make_plugin(behavior={"clear_on_start": False})
+		log_dir.mkdir(parents=True)
+		(log_dir / "comments.txt").write_text("Bob: kept  10:00:00\n", encoding="utf-8")
+		settings.CONFIG_PATH.unlink()
+		self.start(plugin, f.comment(alice, "now"), lines=2)
+		self.assertEqual(self.read(plugin, "comments.txt")[0], "Bob: kept  10:00:00")
+
+	def test_an_unreadable_settings_file_is_not_replaced_by_the_defaults(self):
+		make_plugin(main={"username": "someone"})
+		with mock.patch("builtins.open", side_effect=PermissionError("busy")):
+			self.assertEqual(settings.load_and_complete().username, "")
+		self.assertEqual(settings.load().username, "someone")
+
+	def test_events_are_spoken_when_the_files_cannot_be_written(self):
+		plugin, _log_dir = make_plugin(auto_speak={"enabled": True})
+		with mock.patch.object(store, "append", side_effect=OSError("P: is gone")):
+			self.start(plugin, f.comment(alice, "still heard"))
+			self.assertTrue(f.wait_until(lambda: "Alice: still heard" in self.replay_speech()))
+
+	def replay_speech(self):
+		return f._ReplayClient.session.speech
+
+
 class SettingsFile(unittest.TestCase):
+	def test_a_percent_sign_in_a_folder_is_kept(self):
+		plugin, log_dir = make_plugin()
+		plugin.settings.text_files_destination = str(log_dir / "100% live")
+		plugin._apply_settings(plugin.settings)
+		self.assertEqual(G.GlobalPlugin().settings.text_files_destination, str(log_dir / "100% live"))
+
+	def test_settings_that_cannot_be_saved_still_apply(self):
+		plugin, _log_dir = make_plugin()
+		plugin.settings.volume = 33
+		with mock.patch.object(settings, "save", side_effect=OSError("full")):
+			plugin._apply_settings(plugin.settings)
+		self.assertEqual(announcer.sound_manager.volume, 33)
+
 	def test_a_byte_order_mark_is_not_part_of_the_settings(self):
 		# F29: old Notepad and PowerShell 5 save UTF-8 with a byte order mark.
 		make_plugin(main={"username": "someone"})

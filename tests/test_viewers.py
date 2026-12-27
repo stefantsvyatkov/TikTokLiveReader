@@ -1,8 +1,11 @@
 """The viewer menu: who each line is about, renaming, ignoring, the profile."""
 
 import json
+import threading
+import time
 import types
 import unittest
+from unittest import mock
 
 from . import feed as f
 from . import support
@@ -278,6 +281,33 @@ class RenamingWrittenLines(ViewerTest):
 		r = f.run_session(f.join(alice), f.join(renamed), settings=EVERY_EVENT)
 		self.assertEqual(logged(r, "visitors.txt"), ["Alice"])
 		self.assertEqual(r.stats["total_viewers"], 1)
+
+	def test_a_rename_after_the_live_is_known_after_nvda_starts_again(self):
+		off = {"behavior": {"clear_on_start": False}}
+		r = f.run_session(f.comment(alice, "hi"), settings=off)
+		viewers.set_names({viewer(alice).key: {"custom": "Sister", "name": "Alice", "handle": "alice.tt"}})
+		viewers.load()
+		(line,) = (r.log_dir / "comments.txt").read_text(encoding="utf-8").splitlines()
+		self.assertTrue(line.startswith("Sister: hi"))
+		self.assertEqual(viewers.for_line(line).key, viewer(alice).key)
+
+
+class SavingFromTwoThreads(ViewerTest):
+	def test_the_newest_is_kept(self):
+		def write_slowly(path, text, write=viewers.settings.replace_file):
+			if "Older" in text and "Newer" not in text:
+				time.sleep(0.3)
+			write(path, text)
+
+		people = [viewers.Viewer(name, name, name.lower()) for name in ("Older", "Newer")]
+		with mock.patch.object(viewers.settings, "replace_file", write_slowly):
+			first = threading.Thread(target=viewers.ignore, args=(people[0], True))
+			first.start()
+			time.sleep(0.1)
+			viewers.ignore(people[1], True)
+			first.join()
+		viewers.load()
+		self.assertEqual({person.name for person in viewers.always_ignored()}, {"Older", "Newer"})
 
 
 class IgnoringInThisLive(ViewerTest):

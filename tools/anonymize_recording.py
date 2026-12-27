@@ -7,7 +7,9 @@ text (names, handles, comments, bios, links) and user id is replaced with a
 stable stand-in (the same person keeps the same stand-in across messages, so
 deduplication and guest-request queues behave as recorded), and the message is
 encoded again. Messages of methods not listed are left out (all are kept when
-none is listed). Message ids, timing and structure are kept.
+none is listed). Message ids, timing and structure are kept. A message that still
+holds one of the replaced texts, in a field not known here, stops the program
+before it is written.
 """
 
 import base64
@@ -24,7 +26,7 @@ from TikTokLive.proto import ProtoMessageFetchResult  # noqa: E402
 
 ProtoMessageFetchResult().parse(bytes(ProtoMessageFetchResult()))  # see docs/dev/library.md
 
-import betterproto  # noqa: E402
+import betterproto2  # noqa: E402
 from TikTokLive.events.proto_events import EVENT_MAPPINGS  # noqa: E402
 
 NAME_FIELDS = {"nick_name", "nickname", "username", "display_id", "unique_id", "inviter_nickname"}
@@ -66,8 +68,16 @@ class Anonymizer:
 		marks = ("\n" if "\n" in value else "") + ("  " if "  " in value else "")
 		return self.texts.setdefault(value, f"text {digest}{marks}")
 
+	def left_in(self, payload):
+		"""A replaced name or text still in the encoded message, None when there is none."""
+		stand_ins = {*self.names.values(), *self.texts.values()}
+		for value in (*self.names, *self.texts):
+			if len(value) > 3 and value not in stand_ins and value.encode("utf-8") in payload:
+				return value
+		return None
+
 	def walk(self, message):
-		if not isinstance(message, betterproto.Message):
+		if not isinstance(message, betterproto2.Message):
 			return message
 		for field in dataclasses.fields(message):
 			name = field.name
@@ -93,7 +103,7 @@ class Anonymizer:
 			elif isinstance(value, dict):
 				for item in value.values():
 					self.walk(item)
-			elif isinstance(value, betterproto.Message):
+			elif isinstance(value, betterproto2.Message):
 				if name in DROP_FIELDS:
 					setattr(message, name, type(value)())
 				else:
@@ -124,7 +134,13 @@ def main():
 				skipped += 1
 				continue
 			message = event_class().parse(base64.b64decode(row["payload"]))
-			row["payload"] = base64.b64encode(bytes(anonymizer.walk(message))).decode("ascii")
+			payload = bytes(anonymizer.walk(message))
+			left = anonymizer.left_in(payload)
+			if left is not None:
+				out.close()
+				target.unlink()
+				raise SystemExit(f"{row['method']} still holds {left!r}: add its field to this program")
+			row["payload"] = base64.b64encode(payload).decode("ascii")
 			out.write(json.dumps(row) + "\n")
 			kept += 1
 	print(f"{target.name}: {kept} messages kept, {skipped} left out, {len(anonymizer.names)} people")

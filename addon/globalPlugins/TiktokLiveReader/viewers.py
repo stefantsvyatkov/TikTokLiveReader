@@ -39,6 +39,9 @@ class Viewer:
 
 
 _lock = threading.Lock()
+# One writer of a file at a time, each with what there is by then: the connection
+# thread and the main thread both save.
+_saving = threading.Lock()
 _names = {}
 _always = {}
 # The live connected to, by its user and start time, and the viewers ignored in
@@ -131,26 +134,29 @@ def _read(path):
 
 def _write(path, data):
 	try:
-		path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+		settings.replace_file(path, json.dumps(data, ensure_ascii=False))
 	except Exception:
 		log.debugWarning(f"TikTok Live Reader: writing {path.name}", exc_info=True)
 
 
 def _save():
-	with _lock:
-		data = {"version": 1, "names": dict(_names), "ignored": dict(_always), "live": dict(_live)}
-	_write(PATH, data)
+	with _saving:
+		with _lock:
+			live = {**_live, "ignored": dict(_live["ignored"])}
+			data = {"version": 1, "names": dict(_names), "ignored": dict(_always), "live": live}
+		_write(PATH, data)
 
 
 def save_lines():
-	with _lock:
-		people = {key: _entry(_people[key]) for key, _at, _name in _lines.values() if key in _people}
-		data = {
-			"version": 2,
-			"people": people,
-			"lines": {line: list(entry) for line, entry in _lines.items()},
-		}
-	_write(LINES_PATH, data)
+	with _saving:
+		with _lock:
+			people = {key: _entry(_people[key]) for key, _at, _name in _lines.values() if key in _people}
+			data = {
+				"version": 2,
+				"people": people,
+				"lines": {line: list(entry) for line, entry in _lines.items()},
+			}
+		_write(LINES_PATH, data)
 
 
 def note(line, person, name, shown=None, at=0):
@@ -286,6 +292,9 @@ def set_names(chosen):
 		}
 	_save()
 	_rename_lines(changed)
+	if changed:
+		# Also between sessions, whose end would write them.
+		save_lines()
 
 
 def ignored(person_or_key):

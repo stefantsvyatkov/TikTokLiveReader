@@ -57,7 +57,7 @@ def read(path):
 		or not isinstance(data.get("settings"), dict)
 	):
 		raise NotSettings("not an exported settings file")
-	config = configparser.ConfigParser()
+	config = settings.new_config()
 	try:
 		config.read_dict(
 			{

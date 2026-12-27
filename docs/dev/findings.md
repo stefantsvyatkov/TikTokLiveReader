@@ -424,6 +424,56 @@ are right.
   more. Only the size is compared: the older copies lacked lines.
   `tests/test_store.py`.
 
+## The review of 2026-12-27
+
+GPT-6.3-Astra read the whole code before 2.0 was published, at the user's wish
+(20 findings, checked in the code before they were taken). Fixed on
+2026-12-27, each with a test that failed before:
+
+- F52 The text files could be lost while the folder or a file was out of reach
+  (pCloud). A file whose first read failed was taken for empty, and the next
+  line, or F46's check, wrote it over; now it is read again later and lines are
+  only added to it. Making the missing files could empty one that could not be
+  looked at; they are now made only where there is none. An event whose line
+  could not be written was not spoken or sounded either; now it is, and the
+  check writes the line once the folder is back.
+- F53 With the chosen folder out of reach, the default one stands in, and what
+  it held from earlier lives was cleared; it goes to its Backups first. Opening
+  the settings meanwhile put the default folder in place of the chosen one.
+- F54 A settings file missing or unreadable when the add-on was switched on
+  meant the defaults, so the text files were cleared with "clear on start" off;
+  the settings already loaded are used. The settings and the viewers are written
+  into a new file that takes the old one's place, so a power cut leaves one of
+  the two whole; two threads saving the viewers no longer write over each other.
+- F55 Settings that could not be saved left the add-on's keys dead until NVDA
+  started again: the dialog was never let go. A folder with "%" in its name was
+  such a case (ConfigParser's interpolation, now off).
+- F56 FFmpeg, slow to finish a recording, held NVDA for up to 5 s; it now ends
+  in a thread of its own (closing NVDA waits, or FFmpeg could be left running).
+- F57 A recording stopped while it was starting still started FFmpeg, for up to
+  15 s, and with NVDA closed meanwhile until the live ended. Its late "could not
+  start" also ended a recording started after it.
+- F58 A recording's part that could not be looked at was left out of the joined
+  file and then removed; now all the parts stay.
+- F59 Reports on their way to the main thread when NVDA reloaded the add-ons
+  could start a recording in the plugin already closed.
+- F60 Switching off, or auto speak off, waited up to 1 s for the speech
+  reader's pause, and a text on its way was still spoken.
+- F61 With auto speak off every event of a kind checked for it still waited its
+  second in the sound queue: in a busy live old comments were spoken when auto
+  speak came on, and sounds came late.
+- F62 Clearing the files left the likes being summed: they were written after it
+  by the viewer's id, and the viewer's next likes were not. With the files
+  kept, a viewer's first likes were written with those of the session before.
+- F63 A viewer renamed in the settings after the live was not found by the menu
+  once NVDA started again (`tiktokLiveReader-lines.json` was not written).
+
+Navigation no longer waits while a slow folder holds a writer at its file, but
+making, clearing and archiving the files is still done by the main thread. Not
+taken: two viewers with one name whose lines are the same to the second share
+the line (the menu acts on the later one), and comparing the files' content, not
+only their size (F46).
+
 ## Not issues
 
 - F26 (likes counted twice through `LikeEvent` and `DiggEvent`): 1088 like

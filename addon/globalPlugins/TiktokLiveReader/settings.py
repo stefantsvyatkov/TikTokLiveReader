@@ -2,6 +2,8 @@
 tiktokLiveReader.ini in NVDA's configuration folder."""
 
 import configparser
+import io
+import os
 import shutil
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -115,6 +117,33 @@ class Settings:
 	recordings_folder: str = DEFAULT_RECORDING["folder"]
 
 
+def new_config():
+	"""A parser that takes values as they are: "%" may be in a folder's name."""
+	return configparser.ConfigParser(interpolation=None)
+
+
+def replace_file(path, text):
+	"""Put ``text`` in ``path`` in one step: a power cut or a crash meanwhile leaves
+	the file as it was."""
+	fresh = path.with_name(path.name + ".new")
+	try:
+		with open(fresh, "w", encoding="utf-8") as handle:
+			handle.write(text)
+			handle.flush()
+			os.fsync(handle.fileno())
+		os.replace(fresh, path)
+	except OSError:
+		# Another program holds the file open: written in place, as before.
+		path.write_text(text, encoding="utf-8")
+		fresh.unlink(missing_ok=True)
+
+
+def _write_config(config):
+	text = io.StringIO()
+	config.write(text)
+	replace_file(CONFIG_PATH, text.getvalue())
+
+
 def _as_ini(value):
 	if isinstance(value, bool):
 		return "true" if value else "false"
@@ -122,11 +151,16 @@ def _as_ini(value):
 
 
 def read_config_file():
-	config = configparser.ConfigParser()
-	if CONFIG_PATH.exists():
+	"""The file as it is, empty when there is none; raises when it cannot be read
+	(ConfigParser.read() takes such a file for an empty one)."""
+	config = new_config()
+	try:
 		# utf-8-sig: a byte order mark (old Notepad, PowerShell 5) is not part of
 		# the first section header (F29).
-		config.read(CONFIG_PATH, encoding="utf-8-sig")
+		with open(CONFIG_PATH, encoding="utf-8-sig") as handle:
+			config.read_file(handle)
+	except FileNotFoundError:
+		pass
 	if "events" not in config and "auto_read" in config:
 		config["events"] = config["auto_read"]
 	return config
@@ -195,10 +229,22 @@ def _quality(name):
 	return name if name in RECORDING_QUALITIES else DEFAULT_RECORDING["quality"]
 
 
-def load():
-	"""The settings in the file, defaults for missing keys; raises when the file
-	cannot be read."""
-	return from_config(read_config_file())
+def load(otherwise=None):
+	"""The settings in the file, defaults for missing keys; ``otherwise`` when there
+	is no file or it cannot be read (without it, defaults or the error)."""
+	if otherwise is None:
+		return from_config(read_config_file())
+	try:
+		config = read_config_file()
+		if config.sections():
+			return from_config(config)
+		log.warning("TikTok Live Reader: the settings file is missing; using the settings read before")
+	except (OSError, ValueError, configparser.Error):
+		log.warning(
+			"TikTok Live Reader: the settings file cannot be read; using the settings read before",
+			exc_info=True,
+		)
+	return otherwise
 
 
 def load_and_complete():
@@ -206,9 +252,8 @@ def load_and_complete():
 	in; all defaults when that fails."""
 	try:
 		config = apply_config_defaults(read_config_file())
-		with open(CONFIG_PATH, "w", encoding="utf-8") as handle:
-			config.write(handle)
 		loaded = from_config(config)
+		_write_config(config)
 	except Exception:
 		log.warning("TikTok Live Reader: the settings file cannot be read; using the defaults", exc_info=True)
 		return Settings()
@@ -221,14 +266,12 @@ def save(settings):
 	"""Write the settings; the folders are made absolute first."""
 	settings.text_files_destination = resolve_destination(settings.text_files_destination)
 	settings.recordings_folder = resolve_destination(settings.recordings_folder, DEFAULT_RECORDINGS_DIR)
-	config = to_config(settings)
-	with open(CONFIG_PATH, "w", encoding="utf-8") as handle:
-		config.write(handle)
+	_write_config(to_config(settings))
 
 
 def to_config(settings):
 	"""The settings as tiktokLiveReader.ini holds them."""
-	config = configparser.ConfigParser()
+	config = new_config()
 	config["main"] = {
 		"username": settings.username,
 		"text_files_destination": settings.text_files_destination,

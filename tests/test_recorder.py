@@ -6,9 +6,11 @@ import json
 import os
 import sys
 import tempfile
+import threading
 import time
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from . import support
 
@@ -117,6 +119,27 @@ class Process(unittest.TestCase):
 		finally:
 			del os.environ["FAKE_FFMPEG_DEAF"]
 
+	def test_one_stopped_while_it_starts_ends_at_once_without_a_warning(self):
+		del support.logged[:]
+		rec = recorder.Recorder(FAKE_FFMPEG)
+		started = []
+		thread = threading.Thread(
+			target=lambda: started.append(rec.start("https://cdn/silent.flv", self.path, settle=20))
+		)
+		thread.start()
+		self.assertTrue(wait_until(lambda: rec.recording))
+		rec.stop()
+		thread.join(5)
+		self.assertEqual(started, [False])
+		self.assertFalse(rec.recording)
+		self.assertEqual([text for level, text in support.logged if level == "warning"], [])
+
+	def test_one_stopped_before_it_starts_does_not_start(self):
+		rec = recorder.Recorder(FAKE_FFMPEG)
+		rec.stop()
+		self.assertFalse(rec.start("https://cdn/hd.flv", self.path, settle=0.5))
+		self.assertFalse(self.path.exists())
+
 	def test_a_missing_ffmpeg_is_a_failure(self):
 		rec = recorder.Recorder(self.folder / "no-ffmpeg.exe")
 		self.assertFalse(rec.start("https://cdn/hd.flv", self.path, settle=0.5))
@@ -141,6 +164,19 @@ class Joining(unittest.TestCase):
 		self.assertTrue(recorder.join(FAKE_FFMPEG, self.files))
 		self.assertEqual([path.name for path in self.folder.iterdir()], [self.first.name])
 		self.assertEqual(self.first.read_text(encoding="utf-8"), "part 1\npart 3\n")
+
+	def test_a_part_that_cannot_be_looked_at_keeps_them_all(self):
+		stat = Path.stat
+
+		def busy(path, **kwargs):
+			if path == self.files[1]:
+				raise PermissionError("busy")
+			return stat(path, **kwargs)
+
+		with mock.patch.object(Path, "stat", busy):
+			self.assertFalse(recorder.join(FAKE_FFMPEG, self.files))
+			self.assertFalse(recorder.join(FAKE_FFMPEG, self.files[:2]))
+		self.assertEqual(sorted(self.folder.iterdir()), sorted(self.files))
 
 	def test_parts_ffmpeg_cannot_join_stay(self):
 		os.environ["FAKE_FFMPEG_JOIN_FAILS"] = "1"
@@ -226,6 +262,49 @@ class StartingAgain(unittest.TestCase):
 		self.assertEqual(self.lost, [])
 		(recording,) = self.folder.iterdir()
 		self.assertEqual(recording.read_text(encoding="utf-8").splitlines()[-1], "cut")
+
+	def test_stopped_while_tiktok_is_asked_ffmpeg_is_not_started(self):
+		asked, answer, done = threading.Event(), threading.Event(), []
+
+		def slow(username):
+			asked.set()
+			answer.wait(5)
+			return room_info({"hd": "https://cdn/hd.flv"})
+
+		live = recorder.LiveRecording(room_info=slow)
+		live.start("host", "video", self.folder, lambda *result: done.append(result))
+		self.assertTrue(asked.wait(5))
+		self.assertTrue(live.stop())
+		answer.set()
+		self.assertTrue(wait_until(lambda: done))
+		self.assertEqual(done, [(False, False)])
+		self.assertEqual(list(self.folder.iterdir()), [])
+
+	def test_stopped_while_ffmpeg_starts_it_ends(self):
+		recorder.SETTLE = 20
+		done = []
+		live = recorder.LiveRecording(room_info=lambda username: room_info({"hd": "https://cdn/silent.flv"}))
+		live.start("host", "video", self.folder, lambda *result: done.append(result))
+		self.assertTrue(wait_until(lambda: live._recorder is not None and live._recorder.recording))
+		process = live._recorder._process
+		self.assertTrue(live.stop())
+		self.assertTrue(wait_until(lambda: done, timeout=5))
+		self.assertEqual(done, [(False, False)])
+		self.assertIsNotNone(process.poll())
+
+	def test_a_slow_ffmpeg_does_not_hold_the_one_who_stops_it(self):
+		with mock.patch.dict(os.environ, FAKE_FFMPEG_DEAF="1"):
+			live = self.recording("https://cdn/hd.flv")
+		process = live._recorder._process
+		self.addCleanup(process.kill)
+		started = time.monotonic()
+		self.assertTrue(live.stop())
+		self.assertLess(time.monotonic() - started, 0.5)
+		self.assertFalse(live.active)
+		self.assertIsNone(process.poll())
+		# As NVDA closes: until FFmpeg is stopped.
+		live.stop(wait=True)
+		self.assertIsNotNone(process.poll())
 
 	def test_a_room_tiktok_ended_ends_the_recording(self):
 		ended = {**room_info({"hd": "https://cdn/fail.flv"}), "status": recorder.ROOM_ENDED}

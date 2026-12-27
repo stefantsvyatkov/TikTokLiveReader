@@ -7,23 +7,20 @@ PAUSE = 10.0
 
 class LikeAggregator:
 	"""Reports ``report(user, count)`` once a person has not liked for ``PAUSE``
-	seconds, with the likes since their last report. ``add`` takes the person's
-	running total."""
+	seconds, with the likes since their last report. ``add`` takes the likes of one
+	event."""
 
 	def __init__(self, report):
 		self._report = report
 		self._timers = {}
-		self._baselines = {}
-		self._current_totals = {}
+		self._counts = {}
 		self._lock = threading.Lock()
 
-	def add(self, user, total):
+	def add(self, user, count):
 		with self._lock:
 			if user in self._timers:
 				self._timers[user].cancel()
-			if user not in self._baselines:
-				self._baselines[user] = self._current_totals.get(user, 0)
-			self._current_totals[user] = total
+			self._counts[user] = self._counts.get(user, 0) + count
 			timer = threading.Timer(PAUSE, self._flush, args=[user])
 			timer.daemon = True
 			self._timers[user] = timer
@@ -32,7 +29,7 @@ class LikeAggregator:
 	def _flush(self, user):
 		with self._lock:
 			self._timers.pop(user, None)
-			count = self._current_totals.get(user, 0) - self._baselines.pop(user, 0)
+			count = self._counts.pop(user, 0)
 		if count > 0:
 			self._report(user, count)
 
@@ -50,5 +47,4 @@ class LikeAggregator:
 			for timer in self._timers.values():
 				timer.cancel()
 			self._timers.clear()
-			self._baselines.clear()
-			self._current_totals.clear()
+			self._counts.clear()

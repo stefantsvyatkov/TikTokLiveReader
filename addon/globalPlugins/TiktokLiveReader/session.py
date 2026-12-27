@@ -143,12 +143,22 @@ def _live(username, classes, offline):
 		return True
 
 
-def connect(username=None, on_connect=None, on_retry=None, on_fail=None, retry_count=3, on_live_end=None):
+def connect(
+	username=None,
+	on_connect=None,
+	on_retry=None,
+	on_fail=None,
+	retry_count=3,
+	on_live_end=None,
+	current=None,
+):
+	"""Start a session. The settings are read again; ``current`` are the plugin's,
+	used when the file cannot be read (by the defaults, the text files are cleared)."""
 	global _current
 	if _current is not None:
 		return
 
-	loaded = settings.load()
+	loaded = settings.load(current)
 	pipeline.use_settings(loaded)
 	announcer.sound_manager.set_volume(loaded.volume)
 	announcer.sound_manager.start()
@@ -162,10 +172,15 @@ def connect(username=None, on_connect=None, on_retry=None, on_fail=None, retry_c
 	if not final_user:
 		return
 
+	chosen_folder = store.folder
 	store.guard()
 	store.ensure_files_exist()
 	viewers.connecting(final_user)
 	if loaded.clear_on_start:
+		if store.folder != chosen_folder:
+			# The default folder stands in for one out of reach: what it holds is of
+			# earlier lives, and goes to its Backups.
+			store.archive_session("")
 		store.clear_all()
 		viewers.forget_lines()
 		pipeline.reset_accumulators()

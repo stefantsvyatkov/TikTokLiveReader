@@ -2,9 +2,11 @@
 Drive) shows an older copy of them for a while (F46)."""
 
 import tempfile
+import threading
 import time
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from . import feed, support
 
@@ -88,6 +90,91 @@ class OlderCopies(unittest.TestCase):
 		(Path(other.name) / store.EVENTS).write_text("elsewhere\n", encoding="utf-8")
 		store.set_folder(other.name)
 		self.assertEqual(store.read_entries(store.EVENTS), ["elsewhere"])
+
+
+class OutOfReach(unittest.TestCase):
+	"""A folder or a file that cannot be read or written for a while (pCloud)."""
+
+	def setUp(self):
+		root = tempfile.TemporaryDirectory()
+		self.addCleanup(root.cleanup)
+		self.addCleanup(store.forget)
+		self.folder = Path(root.name) / "texts"
+		self.folder.mkdir()
+		self.file = self.folder / store.COMMENTS
+		self.file.write_text("kept 1\nkept 2\n", encoding="utf-8")
+		store.set_folder(self.folder)
+		store.forget()
+
+	def lines(self):
+		return self.file.read_text(encoding="utf-8").splitlines()
+
+	def unreadable(self):
+		return mock.patch.object(Path, "read_text", side_effect=PermissionError("busy"))
+
+	def test_a_file_that_could_not_be_read_is_not_written_over(self):
+		with self.unreadable():
+			self.assertEqual(store.read_entries(store.COMMENTS), [])
+			store.append(store.COMMENTS, "new")
+			store.check()
+		store.check()
+		self.assertEqual(self.lines(), ["kept 1", "kept 2", "new"])
+		self.assertEqual(store.read_entries(store.COMMENTS), ["kept 1", "kept 2", "new"])
+
+	def test_nor_is_one_whose_folder_was_gone(self):
+		away = self.folder.with_name("away")
+		self.folder.rename(away)
+		self.assertEqual(store.read_entries(store.COMMENTS), [])
+		away.rename(self.folder)
+		store.check()
+		store.append(store.COMMENTS, "new")
+		self.assertEqual(self.lines(), ["kept 1", "kept 2", "new"])
+
+	def test_an_unreadable_file_is_not_renamed_in_or_archived_as_empty(self):
+		with self.unreadable():
+			store.rewrite(store.COMMENTS, lambda line: "changed")
+			self.assertIsNone(store.archive_session("host"))
+		self.assertEqual(self.lines(), ["kept 1", "kept 2"])
+
+	def test_a_line_that_could_not_be_written_is_written_by_the_check(self):
+		store.append(store.COMMENTS, "before")
+		away = self.folder.with_name("away")
+		self.folder.rename(away)
+		for line in ("missed 1", "missed 2"):
+			with self.assertRaises(OSError):
+				store.append(store.COMMENTS, line)
+		self.assertEqual(store.read_entries(store.COMMENTS)[-1], "missed 2")
+		away.rename(self.folder)
+		store.check()
+		self.assertEqual(self.lines(), ["kept 1", "kept 2", "before", "missed 1", "missed 2"])
+
+	def test_making_the_files_leaves_one_that_cannot_be_looked_at(self):
+		with (
+			mock.patch("os.path.exists", return_value=False),
+			mock.patch.object(Path, "exists", return_value=False),
+		):
+			store.ensure_files_exist()
+		self.assertEqual(self.lines(), ["kept 1", "kept 2"])
+		self.assertTrue((self.folder / store.EVENTS).is_file())
+
+	def test_one_file_that_cannot_be_cleared_does_not_keep_the_others(self):
+		(self.folder / store.VISITORS).write_text("old\n", encoding="utf-8")
+		self.file.chmod(0o444)
+		store.clear_all()
+		self.assertEqual((self.folder / store.VISITORS).read_text(encoding="utf-8"), "")
+		self.assertEqual(self.lines(), ["kept 1", "kept 2"])
+		self.file.chmod(0o666)
+		store.check()
+		self.assertEqual(self.lines(), [])
+
+	def test_navigation_does_not_wait_for_a_slow_folder(self):
+		store.read_entries(store.COMMENTS)
+		read = []
+		with store._lock:
+			reader = threading.Thread(target=lambda: read.append(store.read_entries(store.COMMENTS)))
+			reader.start()
+			reader.join(2)
+		self.assertEqual(read, [["kept 1", "kept 2"]])
 
 
 class Guarding(unittest.TestCase):

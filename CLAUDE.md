@@ -47,6 +47,9 @@ Store. The user is Bulgarian; answer in Bulgarian and address them with "ти".
 artifacts\tools\python313\python.exe -X utf8 -m unittest discover -s tests -t .
 ```
 
+`tools/run_tests.py`, run with the same Python, runs the suite in parts side by
+side.
+
 Python 3.13 x64 matches NVDA 2026.x. The portable copy is the embeddable
 distribution (copied from the Sonos controller project); it runs the suite
 without installing anything.

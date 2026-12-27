@@ -105,6 +105,8 @@ class GlobalPlugin(NVDA_GlobalPlugin):
 		# should be recording, which a reconnection then starts again.
 		self._connected = False
 		self._recordingWanted = False
+		self._recordingAttempt = None
+		self._closed = threading.Event()
 		self._viewerMenuOpening = False
 		# The last key was one of the navigation's, or went to the viewer menu and
 		# its dialogs (``_viewerMenuBusy``).
@@ -123,9 +125,12 @@ class GlobalPlugin(NVDA_GlobalPlugin):
 			self.speech_manager.start()
 
 	def _apply_settings(self, new):
-		settings.save(new)
 		self.settings = new
 		session.apply_settings(new)
+		try:
+			settings.save(new)
+		except Exception:
+			log.error("TikTok Live Reader: the settings were not saved", exc_info=True)
 
 	def _load_positions_json(self):
 		lines = positions.read()
@@ -294,6 +299,7 @@ class GlobalPlugin(NVDA_GlobalPlugin):
 				on_fail=on_fail,
 				on_live_end=on_live_end,
 				retry_count=self.settings.retry_count,
+				current=self.settings,
 			)
 		else:
 			self._connectionToken = None
@@ -373,23 +379,30 @@ class GlobalPlugin(NVDA_GlobalPlugin):
 			announcer.set_settings_open(True)
 
 		announcer.sound_manager.start()
-		self.settings.text_files_destination = str(store.usable_folder(self.settings.text_files_destination))
-		# NVDA's way to show a dialog: its main frame takes the foreground first, so
-		# the dialog does not open behind the focused window (F35).
-		gui.mainFrame.prePopup()
+		dlg = None
 		try:
-			dlg = dialogs.SettingsDialog(
-				gui.mainFrame, self.settings, viewers.always_ignored(), viewers.names()
-			)
-			self._settingsDialog = dlg
-			res = dlg.ShowModal()
-		finally:
-			gui.mainFrame.postPopup()
-		dlg.stop_learning()
-
-		if was_active:
+			# NVDA's way to show a dialog: its main frame takes the foreground first, so
+			# the dialog does not open behind the focused window (F35).
+			gui.mainFrame.prePopup()
+			try:
+				dlg = dialogs.SettingsDialog(
+					gui.mainFrame, self.settings, viewers.always_ignored(), viewers.names()
+				)
+				self._settingsDialog = dlg
+				res = dlg.ShowModal()
+			finally:
+				gui.mainFrame.postPopup()
+			dlg.stop_learning()
 			announcer.set_settings_open(False)
+			self._settings_closed(dlg, res, was_active, old_username)
+		finally:
+			# Whatever failed, the add-on's keys work again.
+			announcer.set_settings_open(False)
+			if dlg is not None:
+				dlg.Destroy()
+			self._settingsDialog = None
 
+	def _settings_closed(self, dlg, res, was_active, old_username):
 		if res == wx.ID_OK:
 			auto_recording_before = self.settings.record_on_connect
 			self._apply_settings(dlg.chosen_settings())
@@ -427,6 +440,7 @@ class GlobalPlugin(NVDA_GlobalPlugin):
 						on_fail=on_fail,
 						on_live_end=on_live_end,
 						retry_count=self.settings.retry_count,
+						current=self.settings,
 					)
 				else:
 					if self.settings.auto_speak_enabled:
@@ -434,9 +448,6 @@ class GlobalPlugin(NVDA_GlobalPlugin):
 		else:
 			if was_active and self.settings.auto_speak_enabled:
 				self.speech_manager.start()
-
-		dlg.Destroy()
-		self._settingsDialog = None
 
 	@script(description=_("Start or stop recording the live"))
 	def script_toggleRecording(self, gesture):
@@ -455,11 +466,14 @@ class GlobalPlugin(NVDA_GlobalPlugin):
 			self._start_recording()
 
 	def _start_recording(self):
-		token = self._connectionToken
+		if self.recording.active:
+			return
+		# What an attempt stopped since still reports is not of the next one.
+		attempt = self._recordingAttempt = object()
 
 		def done(started, age_restricted):
 			def report():
-				if self._connectionToken is not token or not self._recordingWanted:
+				if self._recordingAttempt is not attempt:
 					return
 				if started:
 					# Translators: Announced when the recording of the live starts.
@@ -477,7 +491,7 @@ class GlobalPlugin(NVDA_GlobalPlugin):
 
 		def lost():
 			def report():
-				if self._connectionToken is not token or not self._recordingWanted:
+				if self._recordingAttempt is not attempt:
 					return
 				self._recordingWanted = False
 				# Translators: Announced when the recording of the live stops.
@@ -491,6 +505,7 @@ class GlobalPlugin(NVDA_GlobalPlugin):
 
 	def _stop_recording(self, say=True):
 		self._recordingWanted = False
+		self._recordingAttempt = None
 		stopped = self.recording.stop()
 		if stopped and say:
 			# Translators: Announced when the recording of the live stops.
@@ -567,6 +582,8 @@ class GlobalPlugin(NVDA_GlobalPlugin):
 			progress.Hide()
 			progress.Destroy()
 			gui.mainFrame.postPopup()
+			if self._closed.is_set():
+				return
 			if error is None:
 				# Translators: Announced when FFmpeg has been installed.
 				ui.message(_("FFmpeg is installed"))
@@ -581,7 +598,7 @@ class GlobalPlugin(NVDA_GlobalPlugin):
 		def work():
 			error = None
 			try:
-				ffmpeg_setup.install(on_progress, canceled.is_set)
+				ffmpeg_setup.install(on_progress, lambda: canceled.is_set() or self._closed.is_set())
 			except Exception as failure:
 				if not isinstance(failure, ffmpeg_setup.Canceled):
 					log.warning("TikTok Live Reader: installing FFmpeg", exc_info=True)
@@ -863,9 +880,13 @@ class GlobalPlugin(NVDA_GlobalPlugin):
 
 	def terminate(self):
 		inputCore.decide_executeGesture.unregister(self._note_gesture)
+		# Reports still on their way to the main thread find a session that is over.
+		self._closed.set()
+		self._connectionToken = self._recordingAttempt = None
+		self.active = self._connected = self._recordingWanted = False
 		try:
 			announcer.alarm.stop()
-			self.recording.stop()
+			self.recording.stop(wait=True)
 			session.disconnect()
 			if hasattr(self, "speech_manager"):
 				self.speech_manager.stop()

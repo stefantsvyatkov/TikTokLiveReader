@@ -118,6 +118,7 @@ function Install-Nvda([string]$version) {
     return $folder
 }
 
+# Closes NVDA; $false when it had to be ended because it did not close by itself.
 function Stop-Nvda([string]$folder, [string]$log, [string]$keep) {
     if ($folder -and (Test-Path (Join-Path $folder "nvda.exe"))) {
         $quit = Start-Process -FilePath (Join-Path $folder "nvda.exe") -ArgumentList "-q" -PassThru
@@ -136,7 +137,9 @@ function Stop-Nvda([string]$folder, [string]$log, [string]$keep) {
             Start-Sleep -Milliseconds 100
         }
     }
+    $closed = -not (Get-Process -Name "nvda" -ErrorAction SilentlyContinue)
     Get-Process -Name "nvda", "nvda_slave" -ErrorAction SilentlyContinue | Stop-Process -Force
+    return $closed
 }
 
 Set-SandboxSilent "" | Out-Null
@@ -236,8 +239,19 @@ while ($true) {
         }
 
         Start-Sleep -Seconds 2
-        Stop-Nvda $nvdaHome $nvdaLog (Join-Path $out "nvda-closing.log")
+        $closed = Stop-Nvda $nvdaHome $nvdaLog (Join-Path $out "nvda-closing.log")
         $exitCode = $process.ExitCode
+        if (-not $closed) {
+            Add-Content -Path (Join-Path $out "results.txt") -Value "FAIL  NVDA closes by itself  - still running after 15 s; nvda-closing.log has its log"
+            $exitCode = 1
+        }
+        # One joining a recording's parts may still run (F45); one recording may not.
+        $recording = @(Get-CimInstance Win32_Process -Filter "Name='ffmpeg.exe'" | Where-Object { $_.CommandLine -notlike "*concat*" })
+        if ($recording) {
+            Add-Content -Path (Join-Path $out "results.txt") -Value "FAIL  no FFmpeg left recording  - $($recording[0].CommandLine)"
+            $recording | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
+            $exitCode = 1
+        }
         # A crashed NVDA restarts and writes its log anew, so the driver's log check
         # cannot see it; the dump it leaves can.
         if (Test-Path (Join-Path $out "nvda_crash.dmp")) {

@@ -189,7 +189,12 @@ def _note(line, person, shown=None, at=0):
 
 
 def _write(name, line, person, shown=None, at=0):
-	store.append(name, line)
+	"""Add the line to its file. The event is announced also when the folder cannot
+	be reached (pCloud); the store writes the line once it can."""
+	try:
+		store.append(name, line)
+	except OSError:
+		log.debugWarning(f"TikTok Live Reader: writing {name}", exc_info=True)
 	_note(line, person, shown, at)
 
 
@@ -245,6 +250,8 @@ def reset_accumulators():
 	visitors = set()
 	viewer_count = 0
 	total_viewers = 0
+	# Likes still being summed go with the lists that name their people.
+	like_manager.stop()
 
 	_comments_logged_before.clear()
 	_events_logged_before.clear()
@@ -341,10 +348,7 @@ def write_top_files():
 def _log_to_events(log_text, person=None, shown=None, at=0):
 	if log_text.rsplit("  ", 1)[0] in _events_logged_before:
 		return
-	try:
-		_write(store.EVENTS, log_text, person, shown, at)
-	except OSError:
-		log.debugWarning("TikTok Live Reader: writing the events file", exc_info=True)
+	_write(store.EVENTS, log_text, person, shown, at)
 
 
 def _announce(event_key, speak_text):
@@ -369,10 +373,7 @@ def _report_likes(key, count):
 	# Translators: Singular and plural forms for likes in the logs.
 	likes_word = _("like") if count == 1 else _("likes")
 	log_line = f"{user}: {count} {likes_word}  {_now()}"
-	try:
-		_write(store.LIKES, log_line, person, user)
-	except OSError:
-		log.debugWarning("TikTok Live Reader: writing the likes file", exc_info=True)
+	_write(store.LIKES, log_line, person, user)
 	if _settings.events.get("likes", False):
 		_log_to_events(log_line, person, user)
 	_announce("likes", f"{user}: {count} {likes_word}")
@@ -478,7 +479,7 @@ def _on_like(event):
 	key = _top_key(user, user_name)
 	_top_people[key] = (user, raw_name)
 	top_likers[key] = top_likers.get(key, 0) + event.count
-	like_manager.add(key, top_likers[key])
+	like_manager.add(key, event.count)
 
 
 def _on_share(event):

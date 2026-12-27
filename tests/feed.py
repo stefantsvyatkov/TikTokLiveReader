@@ -544,7 +544,10 @@ def run_session(
 	"""
 	if addon_settings.CONFIG_PATH.exists():
 		addon_settings.CONFIG_PATH.unlink()
-	write_settings(**(settings or {}))
+	settings = dict(settings or {})
+	# On, as what is spoken is looked at.
+	settings["auto_speak"] = {"enabled": True, **settings.get("auto_speak", {})}
+	write_settings(**settings)
 	log_dir = log_dir or fresh_log_dir()
 	store.set_folder(log_dir)
 

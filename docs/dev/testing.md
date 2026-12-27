@@ -32,10 +32,12 @@ like the real client in 1.8, switching the add-on off does not end it (F1).
   written) and ignoring.
 - `test_transfer.py` - the file of exported settings and viewers.
 - `test_store.py` - the text files kept as written while pCloud shows an older
-  copy (F46).
+  copy (F46), and while the folder or a file cannot be read or written (F52).
+- `test_announcer.py` - the sound queue and the speech reader.
+- `test_tools.py` - the anonymizer leaves nothing of the person.
 
-The suite takes about 25 s (70 s before F27 was fixed: a 3 s freeze in every
-test that switched off a held session).
+One after another the modules take two to three minutes; `tools/run_tests.py`
+runs them in parts side by side.
 
 Run one module with
 `-m unittest discover -s tests -t . -p test_plugin.py` (the portable Python
@@ -95,7 +97,9 @@ does not put the working folder on `sys.path` for `-m unittest tests.x`).
   name, handle, text and user id to stable stand-ins (the same person keeps
   the same stand-in, so deduplication and applicant queues behave as
   recorded) and re-encodes the payloads, so real message shapes can become
-  committed fixtures.
+  committed fixtures. Until 2026-12-27 it knew only betterproto 1 and, with
+  7.0.1, would have failed or left the messages as they were (nothing was
+  committed with it); it stops when a replaced text is still in a message.
 
 7.0.1 for the comparison lived in `artifacts/lib-7.0.1` (wheels for cp313
 win_amd64 from PyPI; `protobuf_to_dict.py` copied from the vendored lib),
@@ -124,6 +128,8 @@ read-only as `C:\Stage`, `artifacts\sandbox-runs` writable as `C:\Runs`; the
 agent writes a heartbeat and takes requests from `request.txt`. Each call
 removes the earlier calls' run folders, so only the latest results stay. Changing
 `SandboxAgent.ps1` needs `-Stop` first (the running agent keeps its old copy).
+A run fails when NVDA does not close by itself within 15 s, or leaves an FFmpeg
+recording behind.
 
 Per run the agent mutes every playback device of the sandbox (no run without
 it: the sandbox's sound reaches the host). Silence: since 2026-12-12

@@ -1,7 +1,7 @@
 """The session's text files in the folder chosen in the settings: written by the
 connection, read by navigation, cleared and archived. What the add-on wrote is
 kept in memory too, and a file that is not as written is written again from it
-(F46)."""
+(F46), as is one that could not be written when it was due."""
 
 import datetime
 import os
@@ -71,12 +71,18 @@ def set_folder(directory):
 
 
 def _known(name):
-	"""The file's text as the add-on wrote it (under the lock)."""
+	"""The file's text as the add-on wrote it (under the lock); None when the file
+	cannot be read: taken for empty, it would be written over."""
 	if name not in _memory:
 		try:
 			_memory[name] = (folder / name).read_text(encoding="utf-8", errors="replace")
-		except OSError:
+		except FileNotFoundError:
+			if not folder.is_dir():
+				return None
 			_memory[name] = ""
+		except OSError:
+			log.debugWarning(f"TikTok Live Reader: reading {name}", exc_info=True)
+			return None
 	return _memory[name]
 
 
@@ -93,10 +99,11 @@ def _as_written(name, text):
 
 
 def _put(name, text):
-	"""The whole file written, and remembered (under the lock)."""
+	"""The whole file written, and remembered (under the lock): remembered first,
+	so that the check writes what could not be written now."""
+	_memory[name] = text
 	with open(folder / name, "w", encoding="utf-8") as handle:
 		handle.write(text)
-	_memory[name] = text
 
 
 def check():
@@ -194,24 +201,34 @@ def ensure_files_exist():
 	set_folder(usable_folder(folder))
 	with _lock:
 		for name in SESSION_FILES:
-			if not (folder / name).exists():
-				_put(name, _memory.get(name, ""))
+			# Made only when it is not there: a file that cannot be looked at stays.
+			try:
+				with open(folder / name, "x", encoding="utf-8") as handle:
+					handle.write(_memory.setdefault(name, ""))
+			except FileExistsError:
+				pass
+			except OSError:
+				log.debugWarning(f"TikTok Live Reader: creating {name}", exc_info=True)
 
 
 def clear_all():
 	with _lock:
 		for name in SESSION_FILES:
-			_put(name, "")
+			try:
+				_put(name, "")
+			except OSError:
+				log.debugWarning(f"TikTok Live Reader: clearing {name}", exc_info=True)
 
 
 def append(name, line):
 	"""Add a line; to a file not as written, the whole text from memory (F46)."""
 	with _lock:
 		text = _known(name)
-		if _as_written(name, text):
+		if text is None or _as_written(name, text):
+			if text is not None:
+				_memory[name] = text + line + "\n"
 			with open(folder / name, "a", encoding="utf-8") as handle:
 				handle.write(line + "\n")
-			_memory[name] = text + line + "\n"
 		else:
 			_put(name, text + line + "\n")
 			log.debug(f"TikTok Live Reader: {name} written again, it was not as written")
@@ -227,7 +244,7 @@ def rewrite(name, change):
 	line stripped); nothing is written when it changes none. Read and written
 	under one lock: no line appended meanwhile is lost."""
 	with _lock:
-		lines = _known(name).split("\n")
+		lines = (_known(name) or "").split("\n")
 		changed = False
 		for index, line in enumerate(lines):
 			new = change(line.strip()) if line.strip() else None
@@ -240,9 +257,13 @@ def rewrite(name, change):
 
 def read_text(name):
 	"""The file's text as the add-on wrote it (empty when there is none); read from
-	the file the first time, a damaged character as U+FFFD."""
+	the file the first time, a damaged character as U+FFFD. What is remembered is
+	given at once, also while a slow folder keeps a writer at its file."""
+	text = _memory.get(name)
+	if text is not None:
+		return text
 	with _lock:
-		return _known(name)
+		return _known(name) or ""
 
 
 def read_entries(name):
@@ -262,6 +283,7 @@ def archive_session(username):
 			texts = {
 				name: _known(name) for name in SESSION_FILES if name in _memory or (folder / name).is_file()
 			}
+			texts = {name: text for name, text in texts.items() if text is not None}
 		if not any(texts.values()):
 			return None
 

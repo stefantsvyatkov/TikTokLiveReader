@@ -173,7 +173,11 @@ and the new fan club and share sounds: 414 steps, stress the same (22 of 22,
 median 0.13 s, 150-160 MB before and 230-239 MB after, 0.13-0.60 s after the
 off key). On 2026-11-12 after F40-F42: 420 steps, the two dialogs within 1 px
 of the middle, stress 22 of 22 (median 0.13 s, 151-160 MB before and 226-241
-MB after, 0.13-0.50 s after the off key).
+MB after, 0.13-0.50 s after the off key). On 2026-12-27 after F52-F63: 1002 steps in
+the twelve scenarios (45 minutes, beside other sessions' emulators and builds),
+stress the same (22 of 22, median 0.13-0.14 s, 155-165 MB before and 232-242
+MB after). One step failed, in `viewers` on 2026.1.1: Explorer took 3.7 s to open
+its own menu, and the driver looked after 2 s; it now waits up to 10 s.
 
 ### Other add-ons
 

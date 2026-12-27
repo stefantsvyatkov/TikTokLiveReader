@@ -957,6 +957,10 @@ def scenario_viewers(run, language="en"):
 	time.sleep(1)
 	run.mark = len(run.log.speech())
 	press("applications")
+	# Explorer may take seconds to open its menu.
+	started = time.monotonic()
+	while not run.since_mark() and time.monotonic() - started < 10:
+		time.sleep(0.2)
 	time.sleep(2)
 	heard = run.since_mark()
 	run.check(

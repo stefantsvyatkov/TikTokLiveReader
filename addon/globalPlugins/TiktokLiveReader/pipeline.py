@@ -68,6 +68,8 @@ connected_at = 0
 visitors = set()
 viewer_count = 0
 total_viewers = 0
+# The room of the live all these are of: each live has a room of its own.
+_counted_room = None
 # Lines of earlier sessions in kept text files: the history TikTok sends on
 # connecting is not logged again.
 _comments_logged_before = BoundedSet(MAX_TRACKED_ITEMS)
@@ -233,7 +235,32 @@ def remember_logged():
 		log.debugWarning("TikTok Live Reader: reading the kept text files", exc_info=True)
 
 
+def connected(room):
+	"""Connected to the live in ``room``: the counters and the top lists go on in the
+	live they are of, also after switching off and on, and start from zero in another."""
+	global _counted_room
+	if room == _counted_room:
+		return
+	_counted_room = room
+	_reset_counters()
+	for name in (store.TOP_GIFTERS, store.TOP_LIKES):
+		try:
+			store.write(name, "")
+		except OSError:
+			log.debugWarning(f"TikTok Live Reader: clearing {name}", exc_info=True)
+	update_stats_file(force=True)
+
+
 def reset_accumulators():
+	_reset_counters()
+	_comments_logged_before.clear()
+	_events_logged_before.clear()
+	_known_followers.clear()
+	_requests_log.clear()
+	_seen_messages.clear()
+
+
+def _reset_counters():
 	global top_gifters, top_likers, total_likes, total_followers, total_diamonds, visitors, viewer_count
 	global total_viewers, total_comments, total_shares, total_gifts, live_started, connected_at
 	# Likes still being summed go with the lists that name their people.
@@ -252,12 +279,6 @@ def reset_accumulators():
 	visitors = set()
 	viewer_count = 0
 	total_viewers = 0
-
-	_comments_logged_before.clear()
-	_events_logged_before.clear()
-	_known_followers.clear()
-	_requests_log.clear()
-	_seen_messages.clear()
 
 
 def _duration():

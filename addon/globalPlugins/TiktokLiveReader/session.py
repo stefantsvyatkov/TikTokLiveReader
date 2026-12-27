@@ -77,10 +77,11 @@ def _runner(run, username, on_connect_cb, on_retry_cb, on_fail_cb, max_attempts=
 			except Exception:
 				log.exception(f"TikTok Live Reader: handling {type(event).__name__}")
 
-	def on_connected():
+	def on_connected(room):
 		nonlocal attempts, connected_once
 		if not run.active:
 			return
+		pipeline.connected(room)
 		attempts = 0
 		connected_once = True
 		pipeline.connection_time = time.time()

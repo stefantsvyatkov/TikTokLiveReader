@@ -142,7 +142,7 @@ def event_classes():
 
 def new_client(username, classes, deliver, on_connected, on_live_end):
 	"""A connection to ``username``'s live that calls ``deliver`` with each of the
-	add-on's events, ``on_connected()`` when connected and ``on_live_end(puzzle)``
+	add-on's events, ``on_connected(room)`` when connected (``room`` is the live's id) and ``on_live_end(puzzle)``
 	when the live ends, ``puzzle`` telling whether TikTok ended it for its
 	verification puzzle."""
 	with library_scope():
@@ -186,7 +186,7 @@ def new_client(username, classes, deliver, on_connected, on_live_end):
 				listen(classes[name], convert)
 
 		async def connected(library_event):
-			on_connected()
+			on_connected(client.room_id)
 			started = await _live_start(client)
 			if started:
 				deliver(events.LiveStart(0, started))

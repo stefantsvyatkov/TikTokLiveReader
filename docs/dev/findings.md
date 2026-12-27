@@ -480,6 +480,15 @@ each with a test that failed before:
 - F63 A viewer renamed in the settings after the live was not found by the menu
   once NVDA started again (`tiktokLiveReader-lines.json` was not written). A line
   in a file out of reach during a rename stays known by its old name.
+- F64 A live whose connection was lost for good was not archived, and clearing at
+  the next start lost it. Archived since 2026-12-27, at the user's poll; a
+  connection never made is still not.
+- F65 With the files kept ("clear on start" off), the counters and the top lists
+  went on from the live before until NVDA started again. At the user's poll the
+  same day they start from zero in another live, and go on in the same one after
+  switching off and on. A live is told by its room id, known before its first
+  event (`pipeline.connected`; the five lives of his recorded each had their
+  own). The top lists' files, always written whole, are emptied then.
 
 Navigation no longer waits while a slow folder holds a writer at its file, but
 making, clearing and archiving the files is still done by the main thread. Not

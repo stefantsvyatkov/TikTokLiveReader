@@ -195,6 +195,34 @@ class ConnectionLifecycle(unittest.TestCase):
 		second = f.run_session(f.comment(bob, "two"), settings=off, log_dir=first.log_dir)
 		self.assertEqual(logged(second, "comments.txt"), ["Alice: one", "Bob: two"])
 
+	def test_counters_start_from_zero_in_another_live(self):
+		# With the files kept, the statistics of two lives were mixed.
+		off = {"behavior": {"clear_on_start": False}}
+		first = f.run_session(
+			f.comment(alice, "one"), f.gift(alice, "Rose", 5, 2), f.like(bob, 3, 3), settings=off, room=11
+		)
+		self.assertEqual(first.files["top gifters.txt"], ["Alice: 10 diamonds"])
+		second = f.run_session(f.comment(bob, "two"), settings=off, log_dir=first.log_dir, room=12)
+		self.assertEqual(logged(second, "comments.txt"), ["Alice: one", "Bob: two"])
+		self.assertEqual(logged(second, "gifts.txt"), logged(first, "gifts.txt"))
+		self.assertEqual((second.stats["total_comments"], second.stats["total_diamonds"]), (1, 0))
+		self.assertEqual((second.files["top gifters.txt"], second.files["top likes.txt"]), ([], []))
+		self.assertIn("Comments: 1", second.files["stats.txt"])
+
+	def test_counters_go_on_in_the_same_live(self):
+		off = {"behavior": {"clear_on_start": False}}
+		first = f.run_session(f.comment(alice, "one"), f.gift(alice, "Rose", 5, 2), settings=off, room=21)
+		second = f.run_session(
+			f.comment(alice, "one"),
+			f.comment(bob, "two"),
+			f.gift(alice, "Rose", 5, 1),
+			settings=off,
+			log_dir=first.log_dir,
+			room=21,
+		)
+		self.assertEqual((second.stats["total_comments"], second.stats["total_diamonds"]), (2, 15))
+		self.assertEqual(second.files["top gifters.txt"], ["Alice: 15 diamonds"])
+
 	def test_likes_of_an_earlier_session_are_not_reported_again(self):
 		# The second session's 2 likes were written as 7 when the files were kept.
 		off = {"behavior": {"clear_on_start": False}}

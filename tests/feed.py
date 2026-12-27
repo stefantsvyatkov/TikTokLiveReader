@@ -276,7 +276,9 @@ class _ReplayClient(TikTokLive.TikTokLiveClient):
 		session.threads.append(threading.current_thread())
 		if session.end == "drop-offline" and session.dropped:
 			raise UserOfflineError()
-		self._room_id = 1
+		if session.end == "refused":
+			raise ConnectionError("replay made no connection")
+		self._room_id = session.room
 
 		async def room_info(*args, **kwargs):
 			if isinstance(session.room_info, Exception):
@@ -297,7 +299,7 @@ class _ReplayClient(TikTokLive.TikTokLiveClient):
 	async def _replay(self, session):
 		recorded_connect = any(getattr(item, "is_first", False) for item in session.frames)
 		if not recorded_connect:
-			self.emit(ConnectEvent.get_type(), ConnectEvent(unique_id="host", room_id=1))
+			self.emit(ConnectEvent.get_type(), ConnectEvent(unique_id="host", room_id=session.room))
 			await self.wait_for_complete()
 		if session.past_grace_period:
 			pipeline.connection_time = (session.clock or time).time() - 60
@@ -357,8 +359,9 @@ class Session:
 	"""``end``: "clean" (the stream is over), "error" (dropped connection),
 	"hold" (stays connected until ``release`` is set), "drop" (the first
 	connection drops, the next holds), "close" (the first connection ends
-	cleanly while the live goes on, the next holds) or "drop-offline" (the first
-	connection drops and connecting again finds the user offline)."""
+	cleanly while the live goes on, the next holds), "drop-offline" (the first
+	connection drops and connecting again finds the user offline) or "refused" (no
+	connection is made). ``room`` is the live's id."""
 
 	frames: list
 	end: str = "clean"
@@ -370,6 +373,7 @@ class Session:
 	speech: list = field(default_factory=list)
 	room_info: dict = field(default_factory=dict)
 	room_data: dict = field(default_factory=dict)
+	room: int = 1
 	dropped: bool = False
 
 
@@ -484,7 +488,9 @@ def wait_until(condition, timeout=10):
 
 
 @contextlib.contextmanager
-def replaying(*frames, end="clean", past_grace_period=True, clock=None, room_info=None, room_data=None):
+def replaying(
+	*frames, end="clean", past_grace_period=True, clock=None, room_info=None, room_data=None, room=1
+):
 	"""While active, the add-on's connections replay ``frames`` instead of connecting.
 
 	A number among the frames is a pause in seconds; with a ``VirtualClock`` the
@@ -495,7 +501,13 @@ def replaying(*frames, end="clean", past_grace_period=True, clock=None, room_inf
 		for item in frames
 	]
 	session = Session(
-		frames, end, past_grace_period, clock=clock, room_info=room_info or {}, room_data=room_data or {}
+		frames,
+		end,
+		past_grace_period,
+		clock=clock,
+		room_info=room_info or {},
+		room_data=room_data or {},
+		room=room,
 	)
 	real_sounds = announcer.sound_manager
 	session.sounds = announcer.sound_manager = _RecordingSounds()
@@ -534,10 +546,12 @@ def run_session(
 	room_info=None,
 	room_data=None,
 	retry_count=1,
+	room=1,
 ):
 	"""Run one connection through the add-on's real thread, replaying ``frames``;
 	``room_info`` is what TikTok answers for the room, or the error it raises, and
-	``room_data`` its answer to the room id request (no request is made).
+	``room_data`` its answer to the room id request (no request is made). ``room``
+	is the live's id: another one is another live.
 
 	``settle_likes`` lets the like aggregator's 10 second timers fire before
 	the session closes, as they would in a session that stays open.
@@ -570,6 +584,7 @@ def run_session(
 		clock=clock,
 		room_info=room_info,
 		room_data=room_data,
+		room=room,
 	) as session:
 		addon_session.connect(
 			username="host",

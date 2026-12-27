@@ -226,6 +226,8 @@ class GlobalPlugin(NVDA_GlobalPlugin):
 		def on_fail():
 			ui.message(_("Connection unsuccessful."))
 			stop_session()
+			# Lost for good after it was there: its live is archived as any other.
+			self._archive_session(self.settings.username)
 			self._cleanup_temp_files()
 
 		def on_live_end(puzzle=False):

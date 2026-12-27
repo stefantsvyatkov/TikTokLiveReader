@@ -443,12 +443,21 @@ class Archiving(PluginTest):
 		plugin.script_toggleActive(None)
 		self.assertEqual(self.archives(log_dir), [])
 
-	def test_failed_connection_is_not_archived(self):
+	def test_a_connection_never_made_is_not_archived(self):
 		plugin, log_dir = make_plugin(behavior={"backup_sessions": True, "retry_count": 1})
-		with f.replaying(end="error"):
+		with f.replaying(end="refused"):
 			plugin.script_toggleActive(None)
 			self.assertTrue(f.wait_until(said("Connection unsuccessful.")))
 		self.assertEqual(self.archives(log_dir), [])
+
+	def test_a_connection_lost_for_good_is_archived(self):
+		plugin, log_dir = make_plugin(behavior={"backup_sessions": True, "retry_count": 1})
+		with f.replaying(f.comment(alice, "keep me"), end="error"):
+			plugin.script_toggleActive(None)
+			self.assertTrue(f.wait_until(said("Connection unsuccessful.")))
+			self.assertTrue(f.wait_until(lambda: self.archives(log_dir)))
+		(folder,) = self.archives(log_dir)
+		self.assertIn("keep me", (folder / "comments.txt").read_text(encoding="utf-8"))
 
 	def test_closing_nvda_archives_an_active_session(self):
 		plugin, log_dir = make_plugin(behavior={"backup_sessions": True})

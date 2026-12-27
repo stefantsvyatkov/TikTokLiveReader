@@ -225,13 +225,24 @@ class ConnectionLifecycle(unittest.TestCase):
 			writer = threading.Thread(target=f.pipeline.write_top_files)
 			writer.start()
 			self.assertTrue(ranking.wait(5))
-			connecting = threading.Thread(target=f.pipeline.connected, args=(32, "host"))
+			connecting = threading.Thread(target=f.pipeline.connected, args=(32,))
 			connecting.start()
 			connecting.join(0.3)
 			go_on.set()
 			writer.join(5)
 			connecting.join(5)
 		self.assertEqual(f.store.read_text("top gifters.txt"), "")
+
+	def test_likes_that_come_while_the_lists_wait_to_be_emptied_go_with_them(self):
+		f.run_session(f.comment(alice, "x"))
+		person = f.pipeline.events.Person(True, 7, "Bob", "Bob", "bob")
+		with f.pipeline._top_lock:
+			clearing = threading.Thread(target=f.pipeline.reset_accumulators)
+			clearing.start()
+			clearing.join(0.2)
+			f.pipeline.handle(f.pipeline.events.Like(0, person, 3, 3))
+		clearing.join(5)
+		self.assertEqual(f.pipeline.like_manager._counts, {})
 
 	def test_counters_go_on_in_the_same_live(self):
 		off = {"behavior": {"clear_on_start": False}}

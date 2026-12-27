@@ -100,8 +100,8 @@ class GlobalPlugin(NVDA_GlobalPlugin):
 		self.settings = settings.load_and_complete()
 		viewers.load()
 		self._sessionConnected = False
-		# (folder, user) of a session whose files could not be archived.
-		self._unarchived = None
+		# The user of a session that could not be archived, by the folder of its files.
+		self._unarchived = {}
 		# The live whose top lists navigation has positions in.
 		self._topListsRoom = None
 		self.recording = recorder.LiveRecording()
@@ -269,16 +269,23 @@ class GlobalPlugin(NVDA_GlobalPlugin):
 
 	def _archive_session(self, username):
 		connected, self._sessionConnected = self._sessionConnected, False
-		if connected and self.settings.backup_sessions and not store.archive_session(username):
-			self._unarchived = (store.folder, username)
+		if connected and self.settings.backup_sessions:
+			self._unarchived[store.folder] = username
+			self._archive_waiting()
+
+	def _archive_waiting(self):
+		"""Archive the session the folder's files hold, if it waits for that; False
+		when it still does (its folder is out of reach)."""
+		username = self._unarchived.get(store.folder)
+		if username and not store.archive_session(username):
+			return False
+		self._unarchived.pop(store.folder, None)
+		return True
 
 	def _use_text_folder(self):
-		"""Before connecting, which may clear the files: a session that could not be
-		archived as it ended (its folder was out of reach) is archived now."""
+		"""Before connecting; False when the files there must not be cleared."""
 		store.set_folder(self.settings.text_files_destination)
-		if self._unarchived and self._unarchived[0] == store.folder:
-			if store.archive_session(self._unarchived[1]):
-				self._unarchived = None
+		return self._archive_waiting()
 
 	def _follow_top_lists(self):
 		"""The top lists of another live are new ones, and so is where navigation
@@ -317,7 +324,7 @@ class GlobalPlugin(NVDA_GlobalPlugin):
 			ui.message(_("TikTok Live Reader On"))
 
 			on_conn, on_retry, on_fail, on_live_end = self._connection_callbacks()
-			self._use_text_folder()
+			may_clear = self._use_text_folder()
 			session.connect(
 				username=self.settings.username,
 				on_connect=on_conn,
@@ -326,6 +333,7 @@ class GlobalPlugin(NVDA_GlobalPlugin):
 				on_live_end=on_live_end,
 				retry_count=self.settings.retry_count,
 				current=self.settings,
+				may_clear=may_clear,
 			)
 		else:
 			self._connectionToken = None
@@ -461,7 +469,7 @@ class GlobalPlugin(NVDA_GlobalPlugin):
 						self.speech_manager.start()
 
 					on_conn, on_retry, on_fail, on_live_end = self._connection_callbacks()
-					self._use_text_folder()
+					may_clear = self._use_text_folder()
 					session.connect(
 						username=self.settings.username,
 						on_connect=on_conn,
@@ -470,6 +478,7 @@ class GlobalPlugin(NVDA_GlobalPlugin):
 						on_live_end=on_live_end,
 						retry_count=self.settings.retry_count,
 						current=self.settings,
+						may_clear=may_clear,
 					)
 				else:
 					if self.settings.auto_speak_enabled:

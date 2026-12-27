@@ -301,16 +301,20 @@ def safe_name(name):
 
 
 def archive_session(username):
-	"""Copy the finished session's text files, as written, into Backups/<date time host>/."""
+	"""Copy the finished session's text files, as written, into Backups/<date time host>/.
+	False when any of them could not be read or copied."""
 	try:
 		with _lock:
 			texts = {
 				name: _known(name) for name in SESSION_FILES if name in _memory or (folder / name).is_file()
 			}
-		return _archive(username, {name: text for name, text in texts.items() if text is not None})
+		if not texts and not folder.is_dir():
+			return False
+		_archive(username, {name: text for name, text in texts.items() if text is not None})
+		return None not in texts.values()
 	except Exception:
 		log.debugWarning("TikTok Live Reader: archiving the session", exc_info=True)
-		return None
+		return False
 
 
 def put_aside():

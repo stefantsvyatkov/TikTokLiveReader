@@ -81,7 +81,15 @@ def _runner(run, username, on_connect_cb, on_retry_cb, on_fail_cb, max_attempts=
 		nonlocal attempts, connected_once
 		if not run.active:
 			return
-		pipeline.connected(room, username, again=connected_once)
+		if connected_once and room != pipeline.counted_room:
+			# Another live, started while connecting again: the one before is over.
+			pipeline.finish()
+			pipeline.archive(username)
+		with _lock:
+			# Switched off meanwhile: the counters may be another session's already.
+			if _current is not run:
+				return
+			pipeline.connected(room)
 		attempts = 0
 		connected_once = True
 		pipeline.connection_time = time.time()
@@ -152,9 +160,11 @@ def connect(
 	retry_count=3,
 	on_live_end=None,
 	current=None,
+	may_clear=True,
 ):
 	"""Start a session. The settings are read again; ``current`` are the plugin's,
-	used when the file cannot be read (by the defaults, the text files are cleared)."""
+	used when the file cannot be read (by the defaults, the text files are cleared).
+	Not ``may_clear``: the folder's files wait to be archived, and stay."""
 	global _current
 	if _current is not None:
 		return
@@ -179,9 +189,13 @@ def connect(
 	viewers.connecting(final_user)
 	if loaded.clear_on_start:
 		pipeline.reset_accumulators()
-		# The default folder stands in for one out of reach: what it holds is of
-		# earlier lives, and is cleared only once it is in its Backups.
-		if store.folder == chosen_folder or store.put_aside() or store.start_apart():
+		if store.folder == chosen_folder:
+			clear = may_clear or store.start_apart()
+		else:
+			# The default folder stands in for one out of reach: what it holds is of
+			# earlier lives, and is cleared only once it is in its Backups.
+			clear = store.put_aside() or store.start_apart()
+		if clear:
 			store.clear_all()
 			viewers.forget_lines()
 		pipeline.update_stats_file(force=True)

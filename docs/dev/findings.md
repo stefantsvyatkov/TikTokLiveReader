@@ -494,8 +494,9 @@ each with a test that failed before:
     the top lists of the one before: that one is finished first, and archived when
     archiving is on. The lines of both stay in the text files;
   - a session whose folder was out of reach as it ended was never archived, and
-    clearing at the next start lost it: it is archived before that start clears.
-    Not across a restart of NVDA;
+    clearing at the next start lost it: it is archived before that start clears,
+    or, when it still cannot be, the new session gets a folder of its own (as
+    F53). Not across a restart of NVDA;
   - a top list on its way to its file came back after the list was emptied;
   - with archiving switched on after a live, a connection never made was archived
     in that live's place;

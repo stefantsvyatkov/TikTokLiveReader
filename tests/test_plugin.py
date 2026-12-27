@@ -517,6 +517,49 @@ class Archiving(PluginTest):
 			plugin.script_toggleActive(None)
 		self.assertEqual(len(self.archives(log_dir)), 2)
 
+	def test_files_that_still_cannot_be_archived_are_not_cleared(self):
+		plugin, log_dir = make_plugin(behavior={"backup_sessions": True})
+		self.start(plugin, f.comment(alice, "keep me"), lines=1)
+		with mock.patch.object(store, "_archive", side_effect=OSError("no room")):
+			plugin.script_toggleActive(None)
+			self.replay.__exit__(None, None, None)
+			support.spoken.clear()
+			self.start(plugin, f.comment(bob, "the next live"), lines=1, room=2)
+			self.assertIn("keep me", (log_dir / "comments.txt").read_text(encoding="utf-8"))
+			self.assertNotEqual(store.folder, log_dir)
+		plugin.script_toggleActive(None)
+		self.assertEqual(self.archives(log_dir), [])
+		self.replay.__exit__(None, None, None)
+		support.spoken.clear()
+		self.start(plugin, room=3)
+		(folder,) = self.archives(log_dir)
+		text = (folder / "comments.txt").read_text(encoding="utf-8")
+		self.assertIn("keep me", text)
+		self.assertNotIn("the next live", text)
+		self.assertEqual(self.read(plugin, "comments.txt"), [])
+
+	def test_switching_off_while_a_restarted_live_is_finished_resets_nothing_after(self):
+		self.addCleanup(setattr, f.addon_session, "RETRY_PAUSE", f.addon_session.RETRY_PAUSE)
+		f.addon_session.RETRY_PAUSE = 0.1
+		plugin, _ = make_plugin(behavior={"backup_sessions": True})
+		archiving, go_on = threading.Event(), threading.Event()
+		archive = store.archive_session
+
+		def slow(username):
+			if threading.current_thread() is not threading.main_thread():
+				archiving.set()
+				go_on.wait(5)
+			return archive(username)
+
+		with mock.patch.object(store, "archive_session", slow):
+			self.start(plugin, f.gift(alice, "Rose", 5, 2), end="restart")
+			self.assertTrue(archiving.wait(5))
+			plugin.script_toggleActive(None)
+			go_on.set()
+			self.replay.__exit__(None, None, None)
+		self.assertEqual(f.pipeline.total_diamonds, 10)
+		self.assertEqual(self.read(plugin, "top gifters.txt"), ["Alice: 10 diamonds"])
+
 	def test_a_connection_never_made_is_not_taken_for_an_earlier_one(self):
 		plugin, log_dir = make_plugin(behavior={"retry_count": 1})
 		self.start(plugin, f.comment(alice, "x"), lines=1)

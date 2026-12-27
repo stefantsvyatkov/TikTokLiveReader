@@ -75,7 +75,8 @@ class OlderCopies(unittest.TestCase):
 
 	def test_the_backup_holds_what_was_written(self):
 		self.roll_back()
-		target = store.archive_session("host")
+		self.assertTrue(store.archive_session("host"))
+		(target,) = (store.folder / store.BACKUPS_DIR_NAME).iterdir()
 		self.assertEqual((target / store.EVENTS).read_text(encoding="utf-8").splitlines(), WRITTEN)
 
 	def test_files_kept_from_before_are_read_from_the_folder(self):
@@ -133,8 +134,18 @@ class OutOfReach(unittest.TestCase):
 	def test_an_unreadable_file_is_not_renamed_in_or_archived_as_empty(self):
 		with self.unreadable():
 			self.assertFalse(store.rewrite(store.COMMENTS, lambda line: "changed"))
-			self.assertIsNone(store.archive_session("host"))
+			self.assertFalse(store.archive_session("host"))
+		self.assertFalse((self.folder / store.BACKUPS_DIR_NAME).exists())
 		self.assertEqual(self.lines(), ["kept 1", "kept 2"])
+
+	def test_files_out_of_reach_are_not_archived_and_empty_ones_need_not_be(self):
+		away = self.folder.with_name("away")
+		self.folder.rename(away)
+		self.assertFalse(store.archive_session("host"))
+		away.rename(self.folder)
+		self.file.write_text("", encoding="utf-8")
+		self.assertTrue(store.archive_session("host"))
+		self.assertFalse((self.folder / store.BACKUPS_DIR_NAME).exists())
 
 	def test_a_line_that_could_not_be_written_is_written_by_the_check(self):
 		store.append(store.COMMENTS, "before")

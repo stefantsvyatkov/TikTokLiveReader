@@ -238,18 +238,12 @@ def remember_logged():
 		log.debugWarning("TikTok Live Reader: reading the kept text files", exc_info=True)
 
 
-def connected(room, username, again=False):
+def connected(room):
 	"""Connected to the live in ``room``: the counters and the top lists go on in the
-	live they are of, also after switching off and on, and start from zero in another.
-	``again``: the connection had been lost, and ``username`` may have started another
-	live meanwhile; the one before is then finished as any that ended."""
+	live they are of, also after switching off and on, and start from zero in another."""
 	global counted_room
 	if room == counted_room:
 		return
-	if again:
-		finish()
-		if _settings.backup_sessions:
-			store.archive_session(username)
 	counted_room = room
 	_reset_counters()
 	for name in (store.TOP_GIFTERS, store.TOP_LIKES):
@@ -269,6 +263,11 @@ def finish():
 	update_stats_file(force=True)
 
 
+def archive(username):
+	if _settings.backup_sessions:
+		store.archive_session(username)
+
+
 def reset_accumulators():
 	_reset_counters()
 	_comments_logged_before.clear()
@@ -281,12 +280,13 @@ def reset_accumulators():
 def _reset_counters():
 	global top_gifters, top_likers, total_likes, total_followers, total_diamonds, visitors, viewer_count
 	global total_viewers, total_comments, total_shares, total_gifts, live_started, connected_at
-	# Likes still being summed go with the lists that name their people.
-	like_manager.stop()
 	with _top_lock:
 		top_gifters = {}
 		top_likers = {}
 		_top_people.clear()
+	# Likes still being summed go with the lists that name their people; after them,
+	# as more may come while the lock is waited for.
+	like_manager.stop()
 	total_likes = 0
 	total_followers = 0
 	total_diamonds = 0

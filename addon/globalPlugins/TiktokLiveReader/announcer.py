@@ -208,7 +208,7 @@ def announce(event_key, text, settings):
 	sound_enabled = settings.play_sounds and settings.sounds.get(event_key, False)
 	speech_enabled = settings.auto_speak_enabled and settings.auto_speak.get(event_key, False)
 	if sound_enabled or speech_enabled:
-		then_speak = functools.partial(queue_speech, text) if speech_enabled else None
+		then_speak = functools.partial(queue_speech, text, _speech) if speech_enabled else None
 		sound_manager.play(event_key, play_file=sound_enabled, on_complete=then_speak)
 
 
@@ -224,10 +224,12 @@ _speech = queue.Queue()
 _listening = False
 
 
-def queue_speech(text):
+def queue_speech(text, reader=None):
 	"""Speak ``text`` when the speech reader runs; without it the text is dropped,
-	as the reader starts with what comes after it."""
-	if _listening:
+	as the reader starts with what comes after it. ``reader`` is the ``_speech`` the
+	text was meant for: one that waited for its sound since before the reader was
+	started again is dropped too."""
+	if _listening and (reader is None or reader is _speech):
 		_speech.put(text)
 
 

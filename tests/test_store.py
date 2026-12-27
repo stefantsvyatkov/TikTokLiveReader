@@ -132,7 +132,7 @@ class OutOfReach(unittest.TestCase):
 
 	def test_an_unreadable_file_is_not_renamed_in_or_archived_as_empty(self):
 		with self.unreadable():
-			store.rewrite(store.COMMENTS, lambda line: "changed")
+			self.assertFalse(store.rewrite(store.COMMENTS, lambda line: "changed"))
 			self.assertIsNone(store.archive_session("host"))
 		self.assertEqual(self.lines(), ["kept 1", "kept 2"])
 
@@ -147,6 +147,59 @@ class OutOfReach(unittest.TestCase):
 		away.rename(self.folder)
 		store.check()
 		self.assertEqual(self.lines(), ["kept 1", "kept 2", "before", "missed 1", "missed 2"])
+
+	def test_a_line_for_a_file_never_read_waits_for_it(self):
+		away = self.folder.with_name("away")
+		self.folder.rename(away)
+		for line in ("missed 1", "missed 2"):
+			with self.assertRaises(OSError):
+				store.append(store.COMMENTS, line)
+		away.rename(self.folder)
+		store.check()
+		self.assertEqual(self.lines(), ["kept 1", "kept 2", "missed 1", "missed 2"])
+		store.append(store.COMMENTS, "new")
+		self.assertEqual(self.lines()[-2:], ["missed 2", "new"])
+
+	def test_a_waiting_line_is_written_by_the_next_that_can_be(self):
+		with self.unreadable():
+			with mock.patch("builtins.open", side_effect=PermissionError("busy")):
+				with self.assertRaises(OSError):
+					store.append(store.COMMENTS, "missed")
+			store.append(store.COMMENTS, "new")
+		store.check()
+		self.assertEqual(self.lines(), ["kept 1", "kept 2", "missed", "new"])
+
+	def test_files_are_put_aside_only_whole(self):
+		(self.folder / store.GIFTS).write_text("a gift\n", encoding="utf-8")
+		read = Path.read_text
+
+		def busy(path, *args, **kwargs):
+			if path == self.file:
+				raise PermissionError("busy")
+			return read(path, *args, **kwargs)
+
+		with mock.patch.object(Path, "read_text", busy):
+			self.assertFalse(store.put_aside())
+		self.assertTrue(store.put_aside())
+		(kept,) = (self.folder / store.BACKUPS_DIR_NAME).iterdir()
+		self.assertEqual((kept / store.COMMENTS).read_text(encoding="utf-8"), "kept 1\nkept 2\n")
+		self.assertEqual((kept / store.GIFTS).read_text(encoding="utf-8"), "a gift\n")
+
+	def test_an_empty_folder_has_nothing_to_put_aside(self):
+		self.file.write_text("", encoding="utf-8")
+		self.assertTrue(store.put_aside())
+		self.assertFalse((self.folder / store.BACKUPS_DIR_NAME).exists())
+
+	def test_a_new_session_reads_the_files_again(self):
+		# Renaming in the settings between two lives left the old text in memory.
+		self.assertTrue(
+			store.rewrite(store.COMMENTS, lambda line: "named anew" if line == "kept 1" else None)
+		)
+		self.file.write_text("by hand\n", encoding="utf-8")
+		store.guard()
+		self.addCleanup(store.stop_guarding)
+		store.check()
+		self.assertEqual(self.lines(), ["by hand"])
 
 	def test_making_the_files_leaves_one_that_cannot_be_looked_at(self):
 		with (

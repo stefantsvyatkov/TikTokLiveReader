@@ -213,15 +213,21 @@ def _rename_lines(names):
 			changes[line] = (line[:at] + name + line[at + len(shown) :], (key, at, name))
 	if not changes:
 		return
+	everywhere = True
 	for name in LINE_FILES:
 		try:
-			store.rewrite(name, lambda text: changes[text][0] if text in changes else None)
+			if not store.rewrite(name, lambda text: changes[text][0] if text in changes else None):
+				everywhere = False
 		except OSError:
+			everywhere = False
 			log.debugWarning(f"TikTok Live Reader: renaming in {name}", exc_info=True)
 	with _lock:
 		renamed = {}
 		for line, entry in _lines.items():
 			new, new_entry = changes.get(line, (line, entry))
+			if new != line and not everywhere:
+				# A file out of reach may hold the line as it was: still the viewer's.
+				renamed[line] = entry
 			renamed[new] = new_entry
 		_lines.clear()
 		_lines.update(renamed)

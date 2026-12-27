@@ -123,19 +123,24 @@ def new_config():
 
 
 def replace_file(path, text):
-	"""Put ``text`` in ``path`` in one step: a power cut or a crash meanwhile leaves
-	the file as it was."""
+	"""Put ``text`` in ``path`` in one step: a power cut, a full disk or a crash
+	meanwhile leaves the file as it was."""
 	fresh = path.with_name(path.name + ".new")
 	try:
 		with open(fresh, "w", encoding="utf-8") as handle:
 			handle.write(text)
 			handle.flush()
 			os.fsync(handle.fileno())
-		os.replace(fresh, path)
-	except OSError:
-		# Another program holds the file open: written in place, as before.
-		path.write_text(text, encoding="utf-8")
-		fresh.unlink(missing_ok=True)
+		try:
+			os.replace(fresh, path)
+		except OSError:
+			# Another program holds the file open: written in place, as before.
+			path.write_text(text, encoding="utf-8")
+	finally:
+		try:
+			fresh.unlink(missing_ok=True)
+		except OSError:
+			log.debugWarning(f"TikTok Live Reader: {fresh.name} stays", exc_info=True)
 
 
 def _write_config(config):
@@ -231,7 +236,16 @@ def _quality(name):
 
 def load(otherwise=None):
 	"""The settings in the file, defaults for missing keys; ``otherwise`` when there
-	is no file or it cannot be read (without it, defaults or the error)."""
+	is no file or it cannot be read (without it, defaults or the error). Settings that
+	could not be saved are newer than the file's: they are saved now, if they can be,
+	and used."""
+	if _unsaved is not None:
+		newest = _unsaved
+		try:
+			save(newest)
+		except Exception:
+			log.warning("TikTok Live Reader: the settings are still not saved", exc_info=True)
+		return newest
 	if otherwise is None:
 		return from_config(read_config_file())
 	try:
@@ -262,11 +276,18 @@ def load_and_complete():
 	return loaded
 
 
+# The settings of a save that failed, until one succeeds.
+_unsaved = None
+
+
 def save(settings):
 	"""Write the settings; the folders are made absolute first."""
+	global _unsaved
+	_unsaved = settings
 	settings.text_files_destination = resolve_destination(settings.text_files_destination)
 	settings.recordings_folder = resolve_destination(settings.recordings_folder, DEFAULT_RECORDINGS_DIR)
 	_write_config(to_config(settings))
+	_unsaved = None
 
 
 def to_config(settings):

@@ -369,7 +369,7 @@ class GlobalPlugin(NVDA_GlobalPlugin):
 		wx.CallAfter(self._showSettingsDialog)
 
 	def _showSettingsDialog(self):
-		if self._settingsDialog:
+		if self._settingsDialog or self._closed.is_set():
 			return
 		was_active = self.active
 		old_username = self.settings.username
@@ -394,7 +394,8 @@ class GlobalPlugin(NVDA_GlobalPlugin):
 				gui.mainFrame.postPopup()
 			dlg.stop_learning()
 			announcer.set_settings_open(False)
-			self._settings_closed(dlg, res, was_active, old_username)
+			# The live may have ended meanwhile: its session is not started again.
+			self._settings_closed(dlg, res, was_active and self.active, old_username)
 		finally:
 			# Whatever failed, the add-on's keys work again.
 			announcer.set_settings_open(False)
@@ -408,6 +409,8 @@ class GlobalPlugin(NVDA_GlobalPlugin):
 			self._apply_settings(dlg.chosen_settings())
 			viewers.set_always_ignored(dlg.kept_ignored())
 			viewers.set_names(dlg.chosen_names())
+			if self._closed.is_set():
+				return
 			new_username = self.settings.username
 			if self.settings.record_on_connect and not auto_recording_before:
 				self._with_ffmpeg(lambda: None, otherwise=self._turn_off_auto_recording)
@@ -716,11 +719,11 @@ class GlobalPlugin(NVDA_GlobalPlugin):
 
 		self._cleanup_temp_files(hard_reset=True)
 		announcer.sound_manager.clear()
+		pipeline.reset_accumulators()
 		store.clear_all()
 		viewers.forget_lines()
 		positions.reset()
 
-		pipeline.reset_accumulators()
 		ui.message(_("All files cleared."))
 
 	@script(description=_("Report the current number of live viewers"))

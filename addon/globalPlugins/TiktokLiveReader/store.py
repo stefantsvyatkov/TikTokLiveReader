@@ -50,6 +50,9 @@ _lock = threading.Lock()
 # showed an older copy of a file for up to 75 s, and a line appended to that
 # copy took the place of the line it lacked).
 _memory = {}
+# Lines that could not be written to a file not read yet: they follow what it
+# holds once it can be read.
+_waiting = {}
 CHECK_EVERY = 5
 KEEP_CHECKING = 120
 _guard = None
@@ -66,8 +69,13 @@ def set_folder(directory):
 		path = settings.DEFAULT_LOG_DIR
 	with _lock:
 		if path != folder:
-			_memory.clear()
+			_forget()
 		folder = path
+
+
+def _forget():
+	_memory.clear()
+	_waiting.clear()
 
 
 def _known(name):
@@ -75,14 +83,15 @@ def _known(name):
 	cannot be read: taken for empty, it would be written over."""
 	if name not in _memory:
 		try:
-			_memory[name] = (folder / name).read_text(encoding="utf-8", errors="replace")
+			text = (folder / name).read_text(encoding="utf-8", errors="replace")
 		except FileNotFoundError:
 			if not folder.is_dir():
 				return None
-			_memory[name] = ""
+			text = ""
 		except OSError:
 			log.debugWarning(f"TikTok Live Reader: reading {name}", exc_info=True)
 			return None
+		_memory[name] = text + "".join(_waiting.pop(name, ()))
 	return _memory[name]
 
 
@@ -102,6 +111,7 @@ def _put(name, text):
 	"""The whole file written, and remembered (under the lock): remembered first,
 	so that the check writes what could not be written now."""
 	_memory[name] = text
+	_waiting.pop(name, None)
 	with open(folder / name, "w", encoding="utf-8") as handle:
 		handle.write(text)
 
@@ -109,6 +119,8 @@ def _put(name, text):
 def check():
 	"""Write again, from memory, each file whose size is not what the add-on wrote."""
 	with _lock:
+		for name in list(_waiting):
+			_known(name)
 		for name, text in _memory.items():
 			if not _as_written(name, text):
 				try:
@@ -136,7 +148,7 @@ class _Guard:
 				if self.until is not None and time.monotonic() >= self.until:
 					if _guard is self:
 						_guard = None
-						_memory.clear()
+						_forget()
 					return
 
 
@@ -147,6 +159,8 @@ def guard():
 		if _guard is not None:
 			_guard.until = None
 		else:
+			# Read again: they may have been changed by hand since.
+			_forget()
 			_guard = _Guard()
 
 
@@ -165,14 +179,13 @@ def stop_guarding():
 		if running is not None:
 			running.stopped.set()
 	check()
-	with _lock:
-		_memory.clear()
+	forget()
 
 
 def forget():
 	"""Read the files again, as kept from before (the add-on starting anew)."""
 	with _lock:
-		_memory.clear()
+		_forget()
 
 
 def path(name):
@@ -224,9 +237,14 @@ def append(name, line):
 	"""Add a line; to a file not as written, the whole text from memory (F46)."""
 	with _lock:
 		text = _known(name)
-		if text is None or _as_written(name, text):
-			if text is not None:
-				_memory[name] = text + line + "\n"
+		if text is None:
+			lines = _waiting.setdefault(name, [])
+			lines.append(line + "\n")
+			with open(folder / name, "a", encoding="utf-8") as handle:
+				handle.write("".join(lines))
+			del _waiting[name]
+		elif _as_written(name, text):
+			_memory[name] = text + line + "\n"
 			with open(folder / name, "a", encoding="utf-8") as handle:
 				handle.write(line + "\n")
 		else:
@@ -242,9 +260,13 @@ def write(name, text):
 def rewrite(name, change):
 	"""Put ``change(line)`` in place of each line it does not answer None for (the
 	line stripped); nothing is written when it changes none. Read and written
-	under one lock: no line appended meanwhile is lost."""
+	under one lock: no line appended meanwhile is lost. False when the file cannot
+	be read, and stays as it is."""
 	with _lock:
-		lines = (_known(name) or "").split("\n")
+		text = _known(name)
+		if text is None:
+			return False
+		lines = text.split("\n")
 		changed = False
 		for index, line in enumerate(lines):
 			new = change(line.strip()) if line.strip() else None
@@ -253,6 +275,7 @@ def rewrite(name, change):
 				changed = True
 		if changed:
 			_put(name, "\n".join(lines))
+	return True
 
 
 def read_text(name):
@@ -283,25 +306,43 @@ def archive_session(username):
 			texts = {
 				name: _known(name) for name in SESSION_FILES if name in _memory or (folder / name).is_file()
 			}
-			texts = {name: text for name, text in texts.items() if text is not None}
-		if not any(texts.values()):
-			return None
-
-		host = safe_name(username) or "unknown"
-		stamp = datetime.datetime.now().strftime("%Y-%m-%d %H-%M-%S")
-		base = folder / BACKUPS_DIR_NAME / f"{stamp} {host}"
-
-		target = base
-		suffix = 2
-		while target.exists():
-			target = base.with_name(f"{base.name} ({suffix})")
-			suffix += 1
-
-		target.mkdir(parents=True, exist_ok=True)
-		for name, text in texts.items():
-			with open(target / name, "w", encoding="utf-8") as handle:
-				handle.write(text)
-		return target
+		return _archive(username, {name: text for name, text in texts.items() if text is not None})
 	except Exception:
 		log.debugWarning("TikTok Live Reader: archiving the session", exc_info=True)
 		return None
+
+
+def put_aside():
+	"""Copy all the folder's text files into Backups, for them to be cleared; False
+	when any of them could not be read or copied: then they must not be."""
+	try:
+		with _lock:
+			texts = {name: _known(name) for name in SESSION_FILES}
+		if None in texts.values():
+			raise OSError("a text file cannot be read")
+		_archive("", texts)
+		return True
+	except Exception:
+		log.warning("TikTok Live Reader: the earlier text files stay, they were not copied", exc_info=True)
+		return False
+
+
+def _archive(username, texts):
+	if not any(texts.values()):
+		return None
+
+	host = safe_name(username) or "unknown"
+	stamp = datetime.datetime.now().strftime("%Y-%m-%d %H-%M-%S")
+	base = folder / BACKUPS_DIR_NAME / f"{stamp} {host}"
+
+	target = base
+	suffix = 2
+	while target.exists():
+		target = base.with_name(f"{base.name} ({suffix})")
+		suffix += 1
+
+	target.mkdir(parents=True, exist_ok=True)
+	for name, text in texts.items():
+		with open(target / name, "w", encoding="utf-8") as handle:
+			handle.write(text)
+	return target

@@ -236,6 +236,8 @@ def remember_logged():
 def reset_accumulators():
 	global top_gifters, top_likers, total_likes, total_followers, total_diamonds, visitors, viewer_count
 	global total_viewers, total_comments, total_shares, total_gifts, live_started, connected_at
+	# Likes still being summed go with the lists that name their people.
+	like_manager.stop()
 	top_gifters = {}
 	top_likers = {}
 	_top_people.clear()
@@ -250,8 +252,6 @@ def reset_accumulators():
 	visitors = set()
 	viewer_count = 0
 	total_viewers = 0
-	# Likes still being summed go with the lists that name their people.
-	like_manager.stop()
 
 	_comments_logged_before.clear()
 	_events_logged_before.clear()
@@ -366,8 +366,9 @@ def _track_user(person):
 
 
 def _report_likes(key, count):
-	person, raw_name = _top_people.get(key, (None, key))
-	if viewers.ignored(person):
+	person, raw_name = _top_people.get(key, (None, None))
+	# No name: the lists were cleared as the like came.
+	if raw_name is None or viewers.ignored(person):
 		return
 	user = _clean_name(raw_name, person)
 	# Translators: Singular and plural forms for likes in the logs.

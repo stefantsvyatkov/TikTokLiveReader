@@ -33,6 +33,22 @@ class Sounds(unittest.TestCase):
 		self.assertTrue(self.manager._thread.is_alive())
 		self.assertEqual(done, ["new"])
 
+	def test_what_waited_for_its_sound_is_not_spoken_by_the_next_reader(self):
+		support.spoken.clear()
+		reader = announcer.SpeechReader(delay=0)
+		self.addCleanup(reader.stop)
+		self.manager.start()
+		chosen = settings.Settings(auto_speak_enabled=True, play_sounds=True)
+		chosen.sounds["comments"] = chosen.auto_speak["comments"] = True
+		with mock.patch.object(announcer, "sound_manager", self.manager):
+			reader.start()
+			announcer.announce("comments", "old", chosen)
+			reader.stop()
+			reader.start()
+			announcer.announce("comments", "new", chosen)
+			self.assertTrue(f.wait_until(lambda: "new" in support.spoken), support.spoken)
+		self.assertEqual(support.spoken, ["new"])
+
 	def test_nothing_waits_while_neither_sound_nor_speech_is_on(self):
 		with mock.patch.object(announcer, "sound_manager", self.manager):
 			chosen = settings.Settings(auto_speak_enabled=False, play_sounds=False)

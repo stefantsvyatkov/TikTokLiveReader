@@ -177,13 +177,12 @@ def connect(
 	store.ensure_files_exist()
 	viewers.connecting(final_user)
 	if loaded.clear_on_start:
-		if store.folder != chosen_folder:
-			# The default folder stands in for one out of reach: what it holds is of
-			# earlier lives, and goes to its Backups.
-			store.archive_session("")
-		store.clear_all()
-		viewers.forget_lines()
 		pipeline.reset_accumulators()
+		# The default folder stands in for one out of reach: what it holds is of
+		# earlier lives, and is cleared only once it is in its Backups.
+		if store.folder == chosen_folder or store.put_aside():
+			store.clear_all()
+			viewers.forget_lines()
 		pipeline.update_stats_file(force=True)
 
 	with _lock:

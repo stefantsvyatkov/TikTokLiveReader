@@ -1,6 +1,7 @@
 """The add-on's scripts: switching on and off, navigation, clearing, archiving, settings."""
 
 import array
+import dataclasses
 import json
 import re
 import tempfile
@@ -347,6 +348,30 @@ class Clearing(PluginTest):
 			self.assertEqual(path.read_text(encoding="utf-8"), "", path.name)
 
 
+class ClearingDuringLikes(PluginTest):
+	def test_likes_being_reported_do_not_come_back(self):
+		# Their timer had taken them when the files were cleared.
+		pipeline = f.pipeline
+		plugin, _ = make_plugin()
+		self.start(plugin)
+		taken, go_on = threading.Event(), threading.Event()
+
+		def report(key, count):
+			taken.set()
+			go_on.wait(5)
+			store.append(store.LIKES, f"Alice: {count} likes")
+
+		with mock.patch.object(pipeline.like_manager, "_report", report):
+			pipeline.like_manager.add("7", 5)
+			timer = threading.Thread(target=pipeline.like_manager.flush_pending)
+			timer.start()
+			self.assertTrue(taken.wait(5))
+			threading.Timer(0.5, go_on.set).start()
+			plugin._clear_text_files_after_confirmation()
+			timer.join(5)
+		self.assertEqual(self.read(plugin, "likes.txt"), [])
+
+
 class Toggles(PluginTest):
 	def test_auto_speak_and_sounds_are_saved(self):
 		plugin, _ = make_plugin()
@@ -371,6 +396,25 @@ class Toggles(PluginTest):
 		plugin, _ = make_plugin(auto_speak={"enabled": True})
 		self.start(plugin, 0.3, f.comment(alice, "hello"))
 		self.assertTrue(f.wait_until(said("Alice: hello"), timeout=5), support.spoken)
+
+	def test_auto_speak_switched_on_and_off_during_the_live(self):
+		plugin, _ = make_plugin()
+		self.start(
+			plugin,
+			f.comment(alice, "before"),
+			1,
+			f.comment(alice, "during"),
+			1,
+			f.comment(alice, "after"),
+			lines=1,
+		)
+		plugin.script_toggleAutoSpeak(None)
+		self.assertTrue(f.wait_until(said("Alice: during"), timeout=5), support.spoken)
+		plugin.script_toggleAutoSpeak(None)
+		self.assertTrue(f.wait_until(lambda: len(self.read(plugin, "comments.txt")) == 3, timeout=5))
+		time.sleep(0.3)
+		self.assertNotIn("Alice: before", support.spoken)
+		self.assertNotIn("Alice: after", support.spoken)
 
 
 class Archiving(PluginTest):
@@ -589,7 +633,107 @@ class Recording(PluginTest):
 		self.assertFalse(G.GlobalPlugin().settings.record_on_connect)
 
 
+class DialogOpenMeanwhile(PluginTest):
+	"""What happens while the settings dialog is open is not undone by closing it."""
+
+	def close_with(self, plugin, result, meanwhile, **chosen):
+		class Dialog:
+			def __init__(self, *args):
+				pass
+
+			def ShowModal(self):
+				meanwhile()
+				return result
+
+			def chosen_settings(self):
+				return dataclasses.replace(plugin.settings, **chosen)
+
+			def kept_ignored(self):
+				return []
+
+			def chosen_names(self):
+				return {}
+
+			def stop_learning(self):
+				pass
+
+			def Destroy(self):
+				pass
+
+		frame = mock.Mock()
+		with (
+			mock.patch.object(G.dialogs, "SettingsDialog", Dialog),
+			mock.patch.object(G.gui, "mainFrame", frame),
+			mock.patch.object(G.wx, "ID_OK", "ok", create=True),
+		):
+			plugin._showSettingsDialog()
+
+	def end_live(self, plugin):
+		self.replay_session.release.set()
+		self.assertTrue(f.wait_until(lambda: not plugin.active), support.spoken)
+
+	def connected(self, **sections):
+		plugin, _log_dir = make_plugin(**sections)
+		self.replay = f.replaying(end="hold")
+		self.replay_session = self.replay.__enter__()
+		self.addCleanup(self.stop, plugin)
+		plugin.script_toggleActive(None)
+		self.assertTrue(f.wait_until(said("Connected to user: host")))
+		return plugin
+
+	def test_a_live_that_ended_is_not_connected_to_another(self):
+		plugin = self.connected()
+		self.close_with(plugin, "ok", lambda: self.end_live(plugin), username="other")
+		self.assertFalse(plugin.active)
+		self.assertEqual(plugin.settings.username, "other")
+		self.assertEqual(set(plugin.boundGestures), BASE_GESTURES)
+
+	def test_nor_is_the_speech_reader_started_again(self):
+		plugin = self.connected(auto_speak={"enabled": True})
+		self.close_with(plugin, "cancel", lambda: self.end_live(plugin))
+		self.assertIsNone(plugin.speech_manager._stopped)
+
+	def test_a_live_still_on_goes_on(self):
+		plugin = self.connected(auto_speak={"enabled": True})
+		self.close_with(plugin, "cancel", lambda: None)
+		self.assertTrue(plugin.active)
+		self.assertIsNotNone(plugin.speech_manager._stopped)
+
+	def test_a_closed_plugin_opens_no_dialog(self):
+		plugin, _log_dir = make_plugin()
+		plugin.terminate()
+		opened = []
+		self.close_with(plugin, "cancel", lambda: opened.append(True))
+		self.assertEqual(opened, [])
+
+
 class FoldersAndFilesOutOfReach(PluginTest):
+	def test_what_cannot_be_put_aside_is_not_cleared(self):
+		default = f.fresh_log_dir()
+		default.mkdir(parents=True)
+		(default / "comments.txt").write_text("an earlier live\n", encoding="utf-8")
+		# Backups cannot be made where a file has its name.
+		(default / "Backups").write_text("", encoding="utf-8")
+		with mock.patch.object(settings, "DEFAULT_LOG_DIR", default):
+			plugin, _log_dir = make_plugin(
+				main={"text_files_destination": str(default / "Backups" / "texts")}
+			)
+			self.start(plugin, f.comment(alice, "now"), lines=2)
+			self.assertEqual(self.read(plugin, "comments.txt")[0], "an earlier live")
+			plugin.script_toggleActive(None)
+
+	def test_settings_that_could_not_be_saved_are_the_ones_used(self):
+		plugin, log_dir = make_plugin()
+		self.addCleanup(setattr, settings, "_unsaved", None)
+		log_dir.mkdir(parents=True)
+		(log_dir / "comments.txt").write_text("Bob: kept  10:00:00\n", encoding="utf-8")
+		with mock.patch.object(settings, "_write_config", side_effect=OSError("full")):
+			plugin._apply_settings(dataclasses.replace(plugin.settings, clear_on_start=False))
+			self.start(plugin, f.comment(alice, "now"), lines=2)
+		self.assertEqual(self.read(plugin, "comments.txt")[0], "Bob: kept  10:00:00")
+		self.assertFalse(settings.load().clear_on_start)
+		self.assertFalse(settings.from_config(settings.read_config_file()).clear_on_start)
+
 	def test_the_default_folder_standing_in_keeps_what_it_had(self):
 		default = f.fresh_log_dir()
 		default.mkdir(parents=True)
@@ -616,7 +760,13 @@ class FoldersAndFilesOutOfReach(PluginTest):
 
 	def test_an_unreadable_settings_file_is_not_replaced_by_the_defaults(self):
 		make_plugin(main={"username": "someone"})
-		with mock.patch("builtins.open", side_effect=PermissionError("busy")):
+
+		def busy(path, mode="r", *args, open=open, **kwargs):
+			if "r" in mode and Path(path) == settings.CONFIG_PATH:
+				raise PermissionError("busy")
+			return open(path, mode, *args, **kwargs)
+
+		with mock.patch("builtins.open", busy):
 			self.assertEqual(settings.load_and_complete().username, "")
 		self.assertEqual(settings.load().username, "someone")
 
@@ -637,10 +787,28 @@ class SettingsFile(unittest.TestCase):
 		plugin._apply_settings(plugin.settings)
 		self.assertEqual(G.GlobalPlugin().settings.text_files_destination, str(log_dir / "100% live"))
 
+	def test_a_full_disk_leaves_the_file_as_it_was(self):
+		make_plugin(main={"username": "someone"})
+		before = settings.CONFIG_PATH.read_bytes()
+		with mock.patch.object(settings.os, "fsync", side_effect=OSError("full")):
+			with mock.patch.object(Path, "write_text", side_effect=AssertionError("written over")):
+				with self.assertRaises(OSError):
+					settings.replace_file(settings.CONFIG_PATH, "new")
+		self.assertEqual(settings.CONFIG_PATH.read_bytes(), before)
+		self.assertEqual(list(settings.CONFIG_PATH.parent.glob("*.new")), [])
+
+	def test_a_file_another_program_holds_is_written_in_place(self):
+		make_plugin()
+		with mock.patch.object(settings.os, "replace", side_effect=PermissionError("in use")):
+			settings.replace_file(settings.CONFIG_PATH, "[main]\nusername = new\n")
+		self.assertEqual(settings.load().username, "new")
+		self.assertEqual(list(settings.CONFIG_PATH.parent.glob("*.new")), [])
+
 	def test_settings_that_cannot_be_saved_still_apply(self):
 		plugin, _log_dir = make_plugin()
+		self.addCleanup(setattr, settings, "_unsaved", None)
 		plugin.settings.volume = 33
-		with mock.patch.object(settings, "save", side_effect=OSError("full")):
+		with mock.patch.object(settings, "_write_config", side_effect=OSError("full")):
 			plugin._apply_settings(plugin.settings)
 		self.assertEqual(announcer.sound_manager.volume, 33)
 

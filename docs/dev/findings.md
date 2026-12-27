@@ -427,8 +427,9 @@ are right.
 ## The review of 2026-12-27
 
 GPT-6.3-Astra read the whole code before 2.0 was published, at the user's wish
-(20 findings, checked in the code before they were taken). Fixed on
-2026-12-27, each with a test that failed before:
+(20 findings, checked in the code before they were taken), and then the fixes
+themselves (10 more, all taken, in the same items below). Fixed on 2026-12-27,
+each with a test that failed before:
 
 - F52 The text files could be lost while the folder or a file was out of reach
   (pCloud). A file whose first read failed was taken for empty, and the next
@@ -436,37 +437,47 @@ GPT-6.3-Astra read the whole code before 2.0 was published, at the user's wish
   only added to it. Making the missing files could empty one that could not be
   looked at; they are now made only where there is none. An event whose line
   could not be written was not spoken or sounded either; now it is, and the
-  check writes the line once the folder is back.
+  check writes the line once the folder is back. Lines for a file not read yet
+  wait in memory (`store._waiting`) and follow what it holds. A session starting
+  reads the files anew: renaming in the settings between two lives left their
+  old text in memory, and it would have been written over changes made by hand.
 - F53 With the chosen folder out of reach, the default one stands in, and what
-  it held from earlier lives was cleared; it goes to its Backups first. Opening
+  it held from earlier lives was cleared; it goes to its Backups first, and is not
+  cleared when any file could not be read or copied (`store.put_aside`). Opening
   the settings meanwhile put the default folder in place of the chosen one.
 - F54 A settings file missing or unreadable when the add-on was switched on
   meant the defaults, so the text files were cleared with "clear on start" off;
-  the settings already loaded are used. The settings and the viewers are written
-  into a new file that takes the old one's place, so a power cut leaves one of
-  the two whole; two threads saving the viewers no longer write over each other.
+  the settings already loaded are used, as are those a failed save left newer
+  than the file (saved at the next connecting). The settings and the viewers are written
+  into a new file that takes the old one's place, so a power cut or a full disk
+  leaves one of the two whole; two threads saving the viewers no longer write over each other.
 - F55 Settings that could not be saved left the add-on's keys dead until NVDA
   started again: the dialog was never let go. A folder with "%" in its name was
   such a case (ConfigParser's interpolation, now off).
 - F56 FFmpeg, slow to finish a recording, held NVDA for up to 5 s; it now ends
-  in a thread of its own (closing NVDA waits, or FFmpeg could be left running).
+  in a thread of its own (closing NVDA waits for all of them, 6 s at most, or
+  FFmpeg could be left running). Nor does a stop wait for a slow recordings folder.
 - F57 A recording stopped while it was starting still started FFmpeg, for up to
   15 s, and with NVDA closed meanwhile until the live ended. Its late "could not
   start" also ended a recording started after it.
 - F58 A recording's part that could not be looked at was left out of the joined
   file and then removed; now all the parts stay.
 - F59 Reports on their way to the main thread when NVDA reloaded the add-ons
-  could start a recording in the plugin already closed.
+  could start a recording in the plugin already closed. The settings dialog,
+  closed after the live had ended, started its session again.
 - F60 Switching off, or auto speak off, waited up to 1 s for the speech
   reader's pause, and a text on its way was still spoken.
 - F61 With auto speak off every event of a kind checked for it still waited its
   second in the sound queue: in a busy live old comments were spoken when auto
-  speak came on, and sounds came late.
+  speak came on, and sounds came late. A text waiting for its sound is not spoken
+  either once auto speak was switched off and on.
 - F62 Clearing the files left the likes being summed: they were written after it
-  by the viewer's id, and the viewer's next likes were not. With the files
+  by the viewer's id, and the viewer's next likes were not; clearing now also
+  waits for a report under way. With the files
   kept, a viewer's first likes were written with those of the session before.
 - F63 A viewer renamed in the settings after the live was not found by the menu
-  once NVDA started again (`tiktokLiveReader-lines.json` was not written).
+  once NVDA started again (`tiktokLiveReader-lines.json` was not written). A line
+  in a file out of reach during a rename stays known by its old name.
 
 Navigation no longer waits while a slow folder holds a writer at its file, but
 making, clearing and archiving the files is still done by the main thread. Not

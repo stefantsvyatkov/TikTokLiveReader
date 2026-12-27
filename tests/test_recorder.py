@@ -306,6 +306,60 @@ class StartingAgain(unittest.TestCase):
 		live.stop(wait=True)
 		self.assertIsNotNone(process.poll())
 
+	def test_closing_waits_for_every_slow_ffmpeg(self):
+		done = []
+		with mock.patch.dict(os.environ, FAKE_FFMPEG_DEAF="1"):
+			live = self.recording("https://cdn/hd.flv")
+			processes = [live._recorder._process]
+		self.assertTrue(live.stop())
+		# The second, quick to end, must not hide the first.
+		live.start("host", "video", self.folder, lambda *result: done.append(result))
+		self.assertTrue(wait_until(lambda: done))
+		processes.append(live._recorder._process)
+		for process in processes:
+			self.addCleanup(process.kill)
+		self.assertTrue(live.stop())
+		live.stop(wait=True)
+		self.assertEqual([process.poll() is None for process in processes], [False, False])
+		self.assertEqual(live._finishing, set())
+
+	def stopped_while_making(self, target, name):
+		"""Stop while ``target.name`` holds FFmpeg's start up; the processes made."""
+		reached, go_on, made, done = threading.Event(), threading.Event(), [], []
+		real, popen = getattr(target, name), recorder.subprocess.Popen
+
+		def slow(*args, **kwargs):
+			reached.set()
+			go_on.wait(5)
+			return real(*args, **kwargs)
+
+		def noted(*args, **kwargs):
+			made.append(popen(*args, **kwargs))
+			return made[-1]
+
+		live = recorder.LiveRecording(room_info=lambda username: room_info({"hd": "https://cdn/hd.flv"}))
+		with mock.patch.object(recorder.subprocess, "Popen", noted):
+			if target is recorder.subprocess:
+				real = noted
+			with mock.patch.object(target, name, slow):
+				live.start("host", "video", self.folder, lambda *result: done.append(result))
+				self.assertTrue(reached.wait(5))
+				threading.Timer(1, go_on.set).start()
+				started = time.monotonic()
+				self.assertTrue(live.stop())
+				self.assertLess(time.monotonic() - started, 0.5)
+				live.stop(wait=True)
+			self.assertTrue(wait_until(lambda: done))
+		self.assertEqual(done, [(False, False)])
+		return made
+
+	def test_a_slow_folder_does_not_hold_the_one_who_stops_it(self):
+		self.assertEqual(self.stopped_while_making(Path, "mkdir"), [])
+
+	def test_an_ffmpeg_made_as_it_is_stopped_ends(self):
+		(process,) = self.stopped_while_making(recorder.subprocess, "Popen")
+		self.assertIsNotNone(process.poll())
+
 	def test_a_room_tiktok_ended_ends_the_recording(self):
 		ended = {**room_info({"hd": "https://cdn/fail.flv"}), "status": recorder.ROOM_ENDED}
 		live = self.recording("https://cdn/cut.flv", "https://cdn/fail.flv", ended)

@@ -190,7 +190,10 @@ class Recorder:
 		self._command = _command_list(command)
 		self._process = None
 		self._stopping = False
+		self._asked = False
 		self._lock = threading.Lock()
+		# Held while the process is made, which a slow folder may hold up.
+		self._making = threading.Lock()
 		self._report = log.debugWarning if quiet else log.warning
 		self.path = None
 
@@ -205,15 +208,15 @@ class Recorder:
 		error is in NVDA's log)."""
 		path = Path(path)
 		settle = SETTLE if settle is None else settle
-		with self._lock:
+		with self._making:
 			if self.recording:
 				return True
-			if self._stopping:
-				return False
 			try:
 				path.parent.mkdir(parents=True, exist_ok=True)
+				if self._stopping:
+					return False
 				with open(LOG_PATH, "wb") as errors:
-					self._process = subprocess.Popen(
+					process = subprocess.Popen(
 						[
 							*self._command,
 							"-hide_banner",
@@ -233,10 +236,10 @@ class Recorder:
 					)
 			except OSError:
 				log.warning("TikTok Live Reader: FFmpeg could not start", exc_info=True)
-				self._process = None
 				return False
 			self.path = path
-			process = self._process
+			with self._lock:
+				self._process = process
 		deadline = time.monotonic() + settle
 		while process.poll() is None:
 			if _has_data(path):
@@ -256,12 +259,14 @@ class Recorder:
 		return False
 
 	def ask_to_stop(self):
-		"""Ask FFmpeg to finish ("q"); returns at once."""
+		"""Ask FFmpeg to finish ("q"); returns at once. One being made meanwhile is
+		stopped by ``stop``."""
+		self._stopping = True
 		with self._lock:
-			asked, self._stopping = self._stopping, True
 			process = self._process
-		if process is None or asked:
-			return
+			if process is None or self._asked:
+				return
+			self._asked = True
 		if process.poll() is None:
 			try:
 				process.stdin.write(b"q")
@@ -275,9 +280,11 @@ class Recorder:
 	def stop(self, timeout=5.0):
 		"""End the recording: FFmpeg is asked to finish, then stopped."""
 		self.ask_to_stop()
-		process = self._process
+		with self._making:
+			process = self._process
 		if process is None:
 			return
+		self.ask_to_stop()
 		try:
 			process.wait(timeout)
 		except subprocess.TimeoutExpired:
@@ -308,7 +315,7 @@ class LiveRecording:
 		self._recorder = None
 		self._parts = None
 		self._starting = None
-		self._finishing = None
+		self._finishing = set()
 		self._lock = threading.Lock()
 
 	@property
@@ -441,20 +448,28 @@ class LiveRecording:
 			was_starting, self._starting = self._starting is not None, None
 		if parts is not None:
 			parts.stopped.set()
-		before = self._finishing
 		if recorder is not None:
 			recorder.ask_to_stop()
 
 			def finish():
-				recorder.stop()
-				if parts is not None:
-					self._join(parts)
+				try:
+					recorder.stop()
+					if parts is not None:
+						self._join(parts)
+				finally:
+					with self._lock:
+						self._finishing.discard(threading.current_thread())
 
-			self._finishing = threading.Thread(target=finish, daemon=True)
-			self._finishing.start()
+			thread = threading.Thread(target=finish, daemon=True)
+			with self._lock:
+				self._finishing.add(thread)
+			thread.start()
 		if wait:
-			for thread in {before, self._finishing} - {None}:
-				thread.join(STOP_WAIT)
+			deadline = time.monotonic() + STOP_WAIT
+			with self._lock:
+				finishing = list(self._finishing)
+			for thread in finishing:
+				thread.join(max(0, deadline - time.monotonic()))
 		return parts is not None or was_starting
 
 

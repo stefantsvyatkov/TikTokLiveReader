@@ -15,6 +15,8 @@ class LikeAggregator:
 		self._timers = {}
 		self._counts = {}
 		self._lock = threading.Lock()
+		# Held from taking a sum until it is reported.
+		self._reporting = threading.Lock()
 
 	def add(self, user, count):
 		with self._lock:
@@ -27,11 +29,12 @@ class LikeAggregator:
 			timer.start()
 
 	def _flush(self, user):
-		with self._lock:
-			self._timers.pop(user, None)
-			count = self._counts.pop(user, 0)
-		if count > 0:
-			self._report(user, count)
+		with self._reporting:
+			with self._lock:
+				self._timers.pop(user, None)
+				count = self._counts.pop(user, 0)
+			if count > 0:
+				self._report(user, count)
 
 	def flush_pending(self):
 		"""Report every pending sum now instead of after the pause."""
@@ -42,9 +45,12 @@ class LikeAggregator:
 			self._flush(user)
 
 	def stop(self):
-		"""Forget everything, pending sums included."""
+		"""Forget everything, pending sums included; a report under way is waited for,
+		so none comes after."""
 		with self._lock:
 			for timer in self._timers.values():
 				timer.cancel()
 			self._timers.clear()
 			self._counts.clear()
+		with self._reporting:
+			pass

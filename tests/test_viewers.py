@@ -291,6 +291,26 @@ class RenamingWrittenLines(ViewerTest):
 		self.assertTrue(line.startswith("Sister: hi"))
 		self.assertEqual(viewers.for_line(line).key, viewer(alice).key)
 
+	def test_a_line_in_a_file_out_of_reach_keeps_its_viewer(self):
+		off = {"behavior": {"clear_on_start": False}}
+		r = f.run_session(f.comment(alice, "hi"), settings=off)
+		(line,) = r.files["comments.txt"]
+		viewers.store.forget()
+		away = r.log_dir.with_name(r.log_dir.name + " away")
+		r.log_dir.rename(away)
+		viewers.set_names({viewer(alice).key: {"custom": "Sister", "name": "Alice", "handle": "alice.tt"}})
+		away.rename(r.log_dir)
+		viewers.load()
+		self.assertEqual(viewers.for_line(line).key, viewer(alice).key)
+		# The next name reaches it.
+		viewers.rename(viewers.for_line(line), "Sis")
+		self.assertTrue(store_lines(r)[0].startswith("Sis: hi"), store_lines(r))
+		self.assertEqual(viewers.for_line(store_lines(r)[0]).key, viewer(alice).key)
+
+
+def store_lines(result):
+	return (result.log_dir / "comments.txt").read_text(encoding="utf-8").splitlines()
+
 
 class SavingFromTwoThreads(ViewerTest):
 	def test_the_newest_is_kept(self):

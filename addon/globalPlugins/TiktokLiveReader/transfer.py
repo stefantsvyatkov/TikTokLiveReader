@@ -32,11 +32,11 @@ def write(path, chosen, names, ignored):
 
 
 def is_here(folder):
-	"""Whether this computer has the folder a file names, on a drive with a letter.
+	"""Whether this computer has the folder a file names, whole and with a drive letter.
 	One on a network is not looked for: NVDA would wait for it, and Windows would sign
 	in to the server of whoever made the file (F93)."""
 	path = Path(folder)
-	return re.fullmatch("[A-Za-z]:", path.drive) is not None and path.is_dir()
+	return bool(re.fullmatch("[A-Za-z]:", path.drive)) and path.is_absolute() and path.is_dir()
 
 
 def read(path):

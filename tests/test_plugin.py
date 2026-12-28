@@ -234,6 +234,36 @@ class LosingTheConnection(PluginTest):
 		self.assertFalse(plugin.active)
 		self.assertTrue(f.wait_until(lambda: (log_dir / "Backups").is_dir()))
 
+	def test_for_two_minutes_and_the_later_tries_10_s_apart(self):
+		pauses, connected = [], iter([True])
+		run = f.addon_session._Run()
+		clock = types.SimpleNamespace(time=time.time, monotonic=lambda: sum(pauses))
+		run.stopped = types.SimpleNamespace(wait=pauses.append)
+
+		def new_client(_username, _classes, _deliver, on_connected, _on_stream_end):
+			def connect():
+				if next(connected, False):
+					on_connected(95)
+				raise ConnectionError("no internet")
+
+			return types.SimpleNamespace(run=connect)
+
+		said = []
+		with (
+			mock.patch.object(f.addon_session, "time", clock),
+			mock.patch.object(f.addon_session, "_current", run),
+			mock.patch.object(f.addon_session.tiktok_adapter, "new_client", new_client),
+		):
+			f.addon_session._runner(
+				run,
+				"host",
+				lambda: said.append("connected"),
+				lambda: said.append("retry"),
+				lambda: said.append("fail"),
+			)
+		self.assertEqual(said, ["connected", "retry", "fail"])
+		self.assertEqual(pauses, [3, 3] + [10] * 12)
+
 	def test_the_first_connection_is_tried_as_the_settings_say(self):
 		self.shorten_pauses()
 		plugin, _log_dir = make_plugin(behavior={"retry_count": 3})
@@ -785,6 +815,13 @@ class Recording(PluginTest):
 		self.stop(plugin)
 		self.start(plugin, room=92)
 		self.assertTrue(f.wait_until(lambda: support.spoken.count("Recording started") == 3))
+		plugin.script_toggleRecording(None)
+		self.stop(plugin)
+		support.spoken.clear()
+		self.start(plugin, room=91)
+		self.assertTrue(f.wait_until(said("Connected to user: host")), support.spoken)
+		time.sleep(0.1)
+		self.assertFalse(plugin._recordingWanted)
 
 	def test_it_can_be_stopped_while_connecting_again(self):
 		self.shorten_pauses(0.1)

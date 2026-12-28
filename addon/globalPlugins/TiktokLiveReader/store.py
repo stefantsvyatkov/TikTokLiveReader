@@ -53,6 +53,11 @@ _lock = threading.Lock()
 # showed an older copy of a file for up to 75 s, and a line appended to that
 # copy took the place of the line it lacked).
 _memory = {}
+# The files the add-on has written since: for these memory is the truth. One only read
+# may have been an older copy, and is never written from it (F94).
+_ours = set()
+# Those whose last writing failed: one of the same size may hold something else.
+_failed = set()
 # Lines that could not be written to a file not read yet: they follow what it
 # holds once it can be read.
 _waiting = {}
@@ -78,6 +83,8 @@ def set_folder(directory):
 
 def _forget():
 	_memory.clear()
+	_ours.clear()
+	_failed.clear()
 	_waiting.clear()
 
 
@@ -94,8 +101,19 @@ def _known(name):
 		except OSError:
 			log.debugWarning(f"TikTok Live Reader: reading {name}", exc_info=True)
 			return None
-		_memory[name] = text + "".join(_waiting.pop(name, ()))
+		if name in _waiting:
+			text += "".join(_waiting.pop(name))
+			_ours.add(name)
+		_memory[name] = text
 	return _memory[name]
+
+
+def _current(name):
+	"""``_known`` for what changes or copies the file: one the add-on only read is
+	read again when it has changed since."""
+	if name in _memory and name not in _ours and not _as_written(name, _memory[name]):
+		del _memory[name]
+	return _known(name)
 
 
 def _size(text):
@@ -104,6 +122,8 @@ def _size(text):
 
 
 def _as_written(name, text):
+	if name in _failed:
+		return False
 	try:
 		return (folder / name).stat().st_size == _size(text)
 	except OSError:
@@ -114,27 +134,39 @@ def _put(name, text):
 	"""The whole file written, and remembered (under the lock): remembered first,
 	so that the check writes what could not be written now."""
 	_memory[name] = text
+	_ours.add(name)
 	_waiting.pop(name, None)
+	_failed.add(name)
 	with open(folder / name, "w", encoding="utf-8") as handle:
 		handle.write(text)
+	_failed.discard(name)
 
 
 def load():
-	"""Read the files not read yet, one at a time: navigation finds them in memory and
-	does not wait for a slow folder (F81)."""
+	"""Read the files not read yet: navigation finds them in memory and does not wait
+	for a slow folder (F81). Not under the lock, which NVDA's main thread takes too."""
 	for name in SESSION_FILES:
+		file = folder / name
+		if name in _memory:
+			continue
+		try:
+			text = file.read_text(encoding="utf-8", errors="replace")
+		except OSError:
+			continue
 		with _lock:
-			_known(name)
+			if file == folder / name and name not in _waiting:
+				_memory.setdefault(name, text)
 
 
 def check():
-	"""Write again, from memory, each file whose size is not what the add-on wrote;
-	True when all are as written."""
+	"""Write again, from memory, each file of the add-on's writing whose size is not
+	what it wrote; True when all are as written."""
 	with _lock:
 		for name in list(_waiting):
 			_known(name)
 		written = not _waiting
-		for name, text in _memory.items():
+		for name in _ours:
+			text = _memory[name]
 			if not _as_written(name, text):
 				try:
 					_put(name, text)
@@ -254,7 +286,7 @@ def clear_all():
 def append(name, line):
 	"""Add a line; to a file not as written, the whole text from memory (F46)."""
 	with _lock:
-		text = _known(name)
+		text = _current(name)
 		if text is None:
 			lines = _waiting.setdefault(name, [])
 			lines.append(line + "\n")
@@ -263,6 +295,7 @@ def append(name, line):
 			del _waiting[name]
 		elif _as_written(name, text):
 			_memory[name] = text + line + "\n"
+			_ours.add(name)
 			with open(folder / name, "a", encoding="utf-8") as handle:
 				handle.write(line + "\n")
 		else:
@@ -283,7 +316,7 @@ def rewrite(name, change):
 	under one lock: no line appended meanwhile is lost. False when the file cannot
 	be read, and stays as it is."""
 	with _lock:
-		text = _known(name)
+		text = _current(name)
 		if text is None:
 			return False
 		lines = text.split("\n")
@@ -325,7 +358,7 @@ def archive_session(username):
 	try:
 		with _lock:
 			texts = {
-				name: _known(name) for name in SESSION_FILES if name in _memory or (folder / name).is_file()
+				name: _current(name) for name in SESSION_FILES if name in _memory or (folder / name).is_file()
 			}
 		if not texts and not folder.is_dir():
 			return False
@@ -341,7 +374,7 @@ def put_aside():
 	when any of them could not be read or copied: then they must not be."""
 	try:
 		with _lock:
-			texts = {name: _known(name) for name in SESSION_FILES}
+			texts = {name: _current(name) for name in SESSION_FILES}
 		if None in texts.values():
 			raise OSError("a text file cannot be read")
 		_archive("", texts)

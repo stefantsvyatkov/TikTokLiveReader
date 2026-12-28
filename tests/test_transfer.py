@@ -100,6 +100,9 @@ class Transfer(unittest.TestCase):
 				self.assertFalse(transfer.is_here(folder), folder)
 		self.assertTrue(transfer.is_here(str(self.path.parent)))
 		self.assertFalse(transfer.is_here(str(self.path.parent / "missing")))
+		# Not whole: OK would put the default folder in its place.
+		self.assertFalse(transfer.is_here("C:"))
+		self.assertFalse(transfer.is_here("."))
 
 	def test_a_file_of_no_settings_is_refused(self):
 		for text in ("{not json", json.dumps([1, 2]), json.dumps({"settings": {}}), ""):

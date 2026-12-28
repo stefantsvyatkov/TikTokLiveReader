@@ -142,6 +142,11 @@ class Renaming(ViewerTest):
 		top = [line for line in viewers._lines if line.endswith(" diamonds")]
 		self.assertEqual(len(top), 1, top)
 		self.assertEqual(viewers.for_line(top[0]), viewer(alice))
+		with mock.patch.object(viewers, "MAX_LINES", len(viewers._lines)):
+			first = next(iter(viewers._lines))
+			f.pipeline.top_gifters[viewer(alice).key] += 5
+			f.pipeline.write_top_files()
+			self.assertIn(first, viewers._lines)
 
 	def test_the_original_name_comes_back(self):
 		viewers.rename(viewer(alice), "Sister")
@@ -645,6 +650,20 @@ class TheMenu(PluginTest):
 		self.assertEqual(support.spoken[-1], "Bob: 50 diamonds (1 of 2)")
 		self.menu()
 		self.assertEqual(self.shown, [viewer(bob)])
+
+	def test_the_viewer_said_is_there_also_when_their_list_is_empty(self):
+		# Ignored as the only one in it: the menu is to undo that.
+		self.start(self.plugin, f.gift(alice, "Rose", 5, 2))
+		self.assertTrue(f.wait_until(lambda: f.pipeline.total_diamonds == 10))
+		f.pipeline.write_top_files()
+		while support.spoken[-1] != "Top gifters":
+			self.navigate("script_nextFile")
+		self.navigate("script_nextItem")
+		viewers.ignore(viewer(alice), always=False)
+		f.pipeline.write_top_files()
+		self.assertEqual(self.read(self.plugin, "top gifters.txt"), [])
+		self.menu()
+		self.assertEqual(self.shown, [viewer(alice)])
 
 	def test_the_decider_goes_when_nvda_closes(self):
 		self.assertIn(self.plugin._note_gesture, support.deciders)

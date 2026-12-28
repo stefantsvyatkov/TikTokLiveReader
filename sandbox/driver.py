@@ -1188,6 +1188,8 @@ def export_and_import(run):
 				"version": 1,
 				"settings": {
 					"main": {"username": "other.host", "text_files_destination": r"Z:\Nowhere"},
+					# There, but on a network (F93).
+					"recording": {"folder": r"\\localhost\C$"},
 					"behavior": {"retry_count": "7"},
 				},
 				"names": {"999": {"custom": "Guest", "name": "Gus", "handle": "gus"}},
@@ -1233,6 +1235,7 @@ def export_and_import(run):
 		"Nowhere" not in settings_text and str(run.texts) in settings_text,
 		settings_text,
 	)
+	run.check("nor one on a network", "localhost" not in settings_text, settings_text)
 	data = config_file(run, "tiktokLiveReader-viewers.json")
 	run.check(
 		"the viewers added to those there",

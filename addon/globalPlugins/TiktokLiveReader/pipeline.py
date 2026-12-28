@@ -373,10 +373,10 @@ def _write_top_files():
 			store.write(name, "".join(text + "\n" for text in lines))
 		except OSError:
 			log.debugWarning(f"TikTok Live Reader: writing {name}", exc_info=True)
-		for text, (user, _count, person) in zip(lines, ranked):
-			_note(text, person, user)
 		# Those of before, with older counts, would push the comments' lines out (F88).
 		viewers.forget(set(before).difference(text.strip() for text in lines))
+		for text, (user, _count, person) in zip(lines, ranked):
+			_note(text, person, user)
 
 
 def _log_to_events(log_text, person=None, shown=None, at=0):

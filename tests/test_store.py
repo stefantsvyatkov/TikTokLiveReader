@@ -159,6 +159,16 @@ class OutOfReach(unittest.TestCase):
 		store.check()
 		self.assertEqual(self.lines(), ["kept 1", "kept 2", "before", "missed 1", "missed 2"])
 
+	def test_a_text_of_the_same_size_that_could_not_be_written_is_written_later(self):
+		# F94: "10 diamonds" stayed in the file for ever in place of "15 diamonds".
+		for again in (lambda: store.write(store.TOP_GIFTERS, "Alice: 15\n"), store.check):
+			store.write(store.TOP_GIFTERS, "Alice: 10\n")
+			with mock.patch.object(store, "open", side_effect=PermissionError("busy"), create=True):
+				with self.assertRaises(PermissionError):
+					store.write(store.TOP_GIFTERS, "Alice: 15\n")
+			again()
+			self.assertEqual(store.path(store.TOP_GIFTERS).read_text(encoding="utf-8"), "Alice: 15\n")
+
 	def test_a_line_for_a_file_never_read_waits_for_it(self):
 		away = self.folder.with_name("away")
 		self.folder.rename(away)
@@ -326,6 +336,45 @@ class Guarding(unittest.TestCase):
 			reader.start()
 			reader.join(2)
 		self.assertEqual(read, [["line 1"]])
+
+	def test_a_file_only_read_is_never_written_over(self):
+		# F94: read at the start as an older copy, it came to be written over the newer.
+		store.stop_guarding()
+		newer = self.file.read_text(encoding="utf-8")
+		self.roll_back()
+		store.guard()
+		self.assertTrue(feed.wait_until(lambda: set(store.SESSION_FILES) <= set(store._memory), timeout=2))
+		self.file.write_text(newer, encoding="utf-8")
+		time.sleep(0.3)
+		self.assertTrue(self.as_written())
+		store.append(store.COMMENTS, "line 4")
+		self.assertEqual(self.file.read_text(encoding="utf-8").splitlines(), [*WRITTEN, "line 4"])
+
+	def test_reading_the_kept_files_holds_nobody(self):
+		# F94: the main thread makes the missing files while the first is being read.
+		store.stop_guarding()
+		reading, go_on = threading.Event(), threading.Event()
+		self.addCleanup(go_on.set)
+		read_text = Path.read_text
+
+		def slow(path, *args, **kwargs):
+			if threading.current_thread() is not threading.main_thread():
+				reading.set()
+				go_on.wait(5)
+			return read_text(path, *args, **kwargs)
+
+		with mock.patch.object(Path, "read_text", slow):
+			store.guard()
+			self.assertTrue(reading.wait(2))
+			started = time.monotonic()
+			store.ensure_files_exist()
+			store.append(store.COMMENTS, "line 4")
+			self.assertLess(time.monotonic() - started, 1)
+			go_on.set()
+			self.assertTrue(
+				feed.wait_until(lambda: set(store.SESSION_FILES) <= set(store._memory), timeout=2)
+			)
+		self.assertEqual(store.read_entries(store.COMMENTS), [*WRITTEN, "line 4"])
 
 	def test_closing_nvda_checks_once_more(self):
 		self.roll_back()

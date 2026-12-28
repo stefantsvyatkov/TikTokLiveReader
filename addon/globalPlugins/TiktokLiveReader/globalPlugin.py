@@ -110,8 +110,8 @@ class GlobalPlugin(NVDA_GlobalPlugin):
 		self._connected = False
 		self._recordingWanted = False
 		self._recordingAttempt = None
-		# The live whose recording the user stopped: it does not start again by itself.
-		self._recordingStoppedIn = None
+		# The lives whose recording the user stopped: it does not start again by itself.
+		self._recordingStoppedIn = set()
 		self._closed = threading.Event()
 		self._viewerMenuOpening = False
 		# The last key was one of the navigation's, or went to the viewer menu and
@@ -211,7 +211,9 @@ class GlobalPlugin(NVDA_GlobalPlugin):
 			# Translators: Announced when successfully connected to a TikTok live. {username} is the streamer's name.
 			ui.message(_("Connected to user: {username}").format(username=self.settings.username))
 			self._connected = True
-			automatic = self.settings.record_on_connect and self._recordingStoppedIn != pipeline.counted_room
+			automatic = (
+				self.settings.record_on_connect and pipeline.counted_room not in self._recordingStoppedIn
+			)
 			if self._recordingWanted or automatic:
 				self._recordingWanted = True
 				self._start_recording()
@@ -496,7 +498,7 @@ class GlobalPlugin(NVDA_GlobalPlugin):
 	def script_toggleRecording(self, gesture):
 		# Also while connecting again: the recording goes on meanwhile.
 		if self.active and (self._recordingWanted or self.recording.active):
-			self._recordingStoppedIn = pipeline.counted_room
+			self._recordingStoppedIn.add(pipeline.counted_room)
 			self._stop_recording()
 			return
 		if not (self.active and self._connected):
@@ -507,7 +509,7 @@ class GlobalPlugin(NVDA_GlobalPlugin):
 
 	def _begin_recording(self):
 		if self.active and self._connected and not self.recording.active:
-			self._recordingStoppedIn = None
+			self._recordingStoppedIn.discard(pipeline.counted_room)
 			self._recordingWanted = True
 			self._start_recording()
 
@@ -781,10 +783,10 @@ class GlobalPlugin(NVDA_GlobalPlugin):
 			gesture.send()
 			return
 		items = self._load_items()
-		if not items:
+		viewer = self._viewer_here(items)
+		if viewer is None and not items:
 			self._report_no_items()
 			return
-		viewer = self._viewer_here(items)
 		if viewer is None:
 			# Translators: Announced when the viewer menu is asked for on a line about no viewer the add-on knows.
 			ui.message(_("No viewer found for this line"))

@@ -606,6 +606,26 @@ Behavior changed at the user's poll of the same day, from the same reviews:
   drive with a letter is taken now, else this computer's stays; Browse still takes
   a network's.
 
+GPT-6.3-Astra then read these fixes alone and found eight faults in them, all right:
+
+- F94 The files read ahead (F81) could be older copies, and a check wrote them over the
+  newer ones, also when no connection was made: a file the add-on has only read is
+  never written, and is read again before its first line. The reading held the lock
+  the main thread takes as the session starts: it holds none now. The first key at
+  a file not read yet still waits for a slow folder, as does the look whether the
+  folder is there when a file is empty.
+- F95 A top list whose writing failed stayed old when its new text had the same size
+  (F88 compared sizes): a failed writing is remembered.
+- F96 "C:" or "C:folder" in an imported file was taken for a folder of this computer,
+  and OK put the default folder in its place (F93): only a whole path is taken.
+- F97 A recording stopped by hand in one live, then in another, started again back in
+  the first (F91): each such live is remembered.
+- F98 The menu did not open for the viewer said last when their top list was empty by
+  then: ignored in this live as its only one, they could not be taken back there.
+- F99 The top lists' new lines were known before their old ones were forgotten: with
+  50,000 lines kept, each writing pushed comments out (F88). The two minutes and the
+  pauses of F90 have a test now.
+
 Not taken, as rare or small beside their cost: a live restarted while connecting again
 whose archive fails (the lines stay in the files, its top lists are lost); a recording
 stopped within the second its new part starts (that second is lost); switching off

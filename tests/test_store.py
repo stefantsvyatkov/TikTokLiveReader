@@ -350,6 +350,72 @@ class Guarding(unittest.TestCase):
 		store.append(store.COMMENTS, "line 4")
 		self.assertEqual(self.file.read_text(encoding="utf-8").splitlines(), [*WRITTEN, "line 4"])
 
+	def kept(self, lines):
+		"""A new session with the files kept, once it has read them."""
+		store.stop_guarding()
+		self.file.write_text("".join(line + "\n" for line in lines), encoding="utf-8")
+		store.guard()
+		self.assertTrue(feed.wait_until(lambda: set(store.SESSION_FILES) <= set(store._memory), timeout=2))
+
+	def test_a_newer_copy_that_comes_as_the_first_line_is_added_stays(self):
+		self.kept(WRITTEN[:1])
+		looked = []
+
+		def then_newer(look):
+			def looking(name, *args):
+				answer = look(name, *args)
+				if name == store.COMMENTS and not looked:
+					looked.append(name)
+					self.file.write_text("".join(line + "\n" for line in WRITTEN), encoding="utf-8")
+				return answer
+
+			return looking
+
+		with store._lock:
+			looks = {name: then_newer(getattr(store, name)) for name in ("_as_written", "_read")}
+		with mock.patch.multiple(store, **looks):
+			store.append(store.COMMENTS, "line 4")
+			store.append(store.COMMENTS, "line 5")
+			time.sleep(0.2)
+		self.assertEqual(looked, [store.COMMENTS])
+		self.assertEqual(self.file.read_text(encoding="utf-8").splitlines(), [*WRITTEN, "line 4", "line 5"])
+
+	def test_an_older_copy_there_for_the_first_line_loses_none(self):
+		self.kept(WRITTEN)
+		self.file.write_text("line 1\nline 2\n", encoding="utf-8")
+		store.append(store.COMMENTS, "line 4")
+		self.assertEqual(self.file.read_text(encoding="utf-8").splitlines(), [*WRITTEN, "line 4"])
+
+	def test_navigation_does_not_wait_for_a_file_read_again(self):
+		self.kept(WRITTEN)
+		reading, go_on = threading.Event(), threading.Event()
+		self.addCleanup(go_on.set)
+		read_text = Path.read_text
+
+		def slow(path, *args, **kwargs):
+			if threading.current_thread() is not threading.main_thread():
+				reading.set()
+				go_on.wait(5)
+			return read_text(path, *args, **kwargs)
+
+		with mock.patch.object(Path, "read_text", slow):
+			self.file.write_text("line 1\n", encoding="utf-8")
+			writer = threading.Thread(target=store.append, args=(store.COMMENTS, "line 4"))
+			writer.start()
+			self.assertTrue(reading.wait(2))
+			time.sleep(0.1)
+			started = time.monotonic()
+			lines = store.read_entries(store.COMMENTS)
+			self.assertLess(time.monotonic() - started, 1)
+			go_on.set()
+			writer.join(5)
+		self.assertEqual(lines[:3], WRITTEN)
+
+	def test_navigation_sees_the_newer_copy_once_it_is_there(self):
+		self.kept(WRITTEN[:1])
+		self.file.write_text("".join(line + "\n" for line in WRITTEN), encoding="utf-8")
+		self.assertTrue(feed.wait_until(lambda: store.read_entries(store.COMMENTS) == WRITTEN, timeout=2))
+
 	def test_reading_the_kept_files_holds_nobody(self):
 		# F94: the main thread makes the missing files while the first is being read.
 		store.stop_guarding()

@@ -91,11 +91,12 @@ class SoundManager:
 			if post_delay > 0:
 				time.sleep(post_delay)
 
-	def play_now(self, fname, gain=1.0):
+	def play_now(self, fname, gain=1.0, stopped=None):
 		"""Play to its end, on the calling thread, on the output device chosen in
 		NVDA's settings at the add-on's own volume (1.8 used winsound: the Windows
 		default device, the volume applied sample by sample in Python, F17), its
-		samples times ``gain``. ``fname`` is in the add-on's sounds, or a full path."""
+		samples times ``gain``. ``fname`` is in the add-on's sounds, or a full path.
+		``stopped``, an event, ends it early."""
 		fpath = self.sounds_dir / fname
 		if not fpath.exists():
 			return
@@ -124,7 +125,15 @@ class SoundManager:
 		self._player = player
 		try:
 			player.setVolume(all=self.volume / 100)
-			player.feed(frames)
+			if stopped is None:
+				player.feed(frames)
+			else:
+				# In parts: a stop that comes before the player has the sound is heeded too.
+				part = params.framerate // 4 * params.nchannels * params.sampwidth
+				for start in range(0, len(frames), part):
+					if stopped.is_set():
+						return
+					player.feed(frames[start : start + part])
 			player.sync()
 		except Exception:
 			log.debugWarning(f"TikTok Live Reader: playing {fname} failed", exc_info=True)
@@ -168,7 +177,7 @@ class Alarm:
 				if time_ and stopped.wait(ALARM_PAUSE):
 					return
 				try:
-					sound_manager.play_now(PUZZLE_SOUND, PUZZLE_GAIN)
+					sound_manager.play_now(PUZZLE_SOUND, PUZZLE_GAIN, stopped)
 				except Exception:
 					log.debugWarning("TikTok Live Reader: the alarm's sound failed", exc_info=True)
 				log.io(f"TikTok Live Reader: the puzzle's alarm, {time_ + 1} of {ALARM_TIMES}")
@@ -178,9 +187,11 @@ class Alarm:
 		threading.Thread(target=run, daemon=True).start()
 
 	def stop(self):
+		"""Stop at once, also in the middle of the ring."""
 		if self._stopped is not None:
 			self._stopped.set()
 			self._stopped = None
+			sound_manager.stop_playing()
 
 
 alarm = Alarm()

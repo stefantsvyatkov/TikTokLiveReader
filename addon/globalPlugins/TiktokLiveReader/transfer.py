@@ -5,7 +5,7 @@ import configparser
 import json
 from pathlib import Path
 
-from . import settings
+from . import settings, viewers
 
 FORMAT = "TikTok Live Reader settings"
 VERSION = 1
@@ -28,21 +28,6 @@ def write(path, chosen, names, ignored):
 		"ignored": ignored,
 	}
 	Path(path).write_text(json.dumps(data, ensure_ascii=False, indent="\t"), encoding="utf-8")
-
-
-def _text(value):
-	return value if isinstance(value, str) else ""
-
-
-def _people(found, *fields):
-	"""The entries of ``found`` with the fields given, as text; others are left out."""
-	if not isinstance(found, dict):
-		return {}
-	people = {}
-	for key, entry in found.items():
-		if isinstance(entry, dict):
-			people[str(key)] = {field: _text(entry.get(field)) for field in fields}
-	return people
 
 
 def read(path):
@@ -71,10 +56,4 @@ def read(path):
 		raise NotSettings(str(error)) from error
 	chosen.retry_count = min(max(chosen.retry_count, 1), 10)
 	chosen.volume = min(max(chosen.volume, 0), 100)
-	names = {
-		key: entry
-		for key, entry in _people(data.get("names"), "custom", "name", "handle").items()
-		if entry["custom"]
-	}
-	ignored = _people(data.get("ignored"), "name", "handle")
-	return chosen, names, ignored
+	return chosen, viewers.named(data.get("names")), viewers.entries(data.get("ignored"), "name", "handle")

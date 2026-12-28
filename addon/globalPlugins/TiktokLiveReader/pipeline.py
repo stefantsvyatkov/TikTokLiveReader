@@ -70,10 +70,9 @@ viewer_count = 0
 total_viewers = 0
 # The room of the live all these are of: each live has a room of its own.
 counted_room = None
-# Lines of earlier sessions in kept text files: the history TikTok sends on
-# connecting is not logged again.
+# Comments of earlier sessions in the kept text file: the history TikTok sends on
+# connecting, the live's last comments (F5), is not logged again.
 _comments_logged_before = BoundedSet(MAX_TRACKED_ITEMS)
-_events_logged_before = BoundedSet(MAX_TRACKED_ITEMS)
 _known_followers = BoundedSet(MAX_TRACKED_ITEMS)
 _known_users = {}
 _known_handles = {}
@@ -216,24 +215,18 @@ def forget_seen():
 	_applicants = None
 	_unnamed_applicants.clear()
 	_comments_logged_before.clear()
-	_events_logged_before.clear()
 	_seen_messages.clear()
 	connection_time = 0
 	_known_followers.clear()
 
 
 def remember_logged():
-	"""Treat what the text files already hold as seen, when they are kept."""
+	"""Know the comments the text file already holds, when it is kept."""
 	try:
 		for line in store.read_text(store.COMMENTS).split("\n"):
 			line = line.strip()
 			if line:
 				_comments_logged_before.add(line.rsplit("  ", 1)[0])
-		if store.path(store.EVENTS).exists():
-			for line in store.read_text(store.EVENTS).split("\n"):
-				line = line.strip()
-				if line:
-					_events_logged_before.add(line.rsplit("  ", 1)[0])
 	except OSError:
 		log.debugWarning("TikTok Live Reader: reading the kept text files", exc_info=True)
 
@@ -271,7 +264,6 @@ def archive(username):
 def reset_accumulators():
 	_reset_counters()
 	_comments_logged_before.clear()
-	_events_logged_before.clear()
 	_known_followers.clear()
 	_requests_log.clear()
 	_seen_messages.clear()
@@ -391,8 +383,6 @@ def _write_top_files():
 
 
 def _log_to_events(log_text, person=None, shown=None, at=0):
-	if log_text.rsplit("  ", 1)[0] in _events_logged_before:
-		return
 	_write(store.EVENTS, log_text, person, shown, at)
 
 
@@ -437,7 +427,7 @@ def _on_comment(event):
 	if not text:
 		return
 	user_comment = f"{nickname}: {text}"
-	if user_comment in _comments_logged_before:
+	if event.history and user_comment in _comments_logged_before:
 		return
 	log_line = f"{user_comment}  {_now()}"
 	global total_comments

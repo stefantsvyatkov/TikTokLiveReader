@@ -141,7 +141,7 @@ class GlobalPlugin(NVDA_GlobalPlugin):
 		for i in range(len(FILES)):
 			k = INDEX_TO_KEY[i]
 			if k in TRACKED_KEYS:
-				self.filePositions[i] = int(lines.get(k, {}).get("line", -1))
+				self.filePositions[i] = lines.get(k, -1)
 
 	def _save_positions_json(self):
 		positions.write(

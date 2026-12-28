@@ -248,7 +248,7 @@ class ConnectionLifecycle(unittest.TestCase):
 		off = {"behavior": {"clear_on_start": False}}
 		first = f.run_session(f.comment(alice, "one"), f.gift(alice, "Rose", 5, 2), settings=off, room=21)
 		second = f.run_session(
-			f.comment(alice, "one"),
+			f.history(f.comment(alice, "one")),
 			f.comment(bob, "two"),
 			f.gift(alice, "Rose", 5, 1),
 			settings=off,
@@ -281,10 +281,35 @@ class ConnectionLifecycle(unittest.TestCase):
 		off = {"behavior": {"clear_on_start": False}}
 		first = f.run_session(f.comment(alice, "one"), settings=off)
 		second = f.run_session(
-			f.comment(alice, "one"), f.comment(bob, "two"), settings=off, log_dir=first.log_dir
+			f.history(f.comment(alice, "one")), f.comment(bob, "two"), settings=off, log_dir=first.log_dir
 		)
 		self.assertEqual(logged(second, "comments.txt"), ["Alice: one", "Bob: two"])
 		self.assertEqual(logged(second, "events.txt"), ["Alice: one", "Bob: two"])
+
+	def test_what_was_in_an_earlier_live_is_logged_and_announced_again(self):
+		# F68: with the files kept, "hi" from the same person was lost in every later live.
+		kept = {
+			"behavior": {"clear_on_start": False},
+			"events": {"visitors": True},
+			"auto_speak": {"visitors": True},
+		}
+
+		def items():
+			return f.comment(alice, "hi"), f.join(alice), f.gift(alice, "Rose", 5, 1), f.share(alice)
+
+		first = f.run_session(*items(), settings=kept, room=41)
+		second = f.run_session(*items(), settings=kept, log_dir=first.log_dir, room=42)
+		self.assertEqual(logged(second, "comments.txt"), ["Alice: hi"] * 2)
+		self.assertEqual(logged(second, "events.txt"), logged(first, "events.txt") * 2)
+		self.assertEqual(second.stats["total_comments"], 1)
+		self.assertEqual(second.speech, first.speech)
+		self.assertIn("Alice: hi", second.speech)
+
+	def test_history_not_in_the_kept_files_is_logged(self):
+		off = {"behavior": {"clear_on_start": False}}
+		first = f.run_session(f.comment(alice, "one"), settings=off)
+		second = f.run_session(f.history(f.comment(bob, "while off")), settings=off, log_dir=first.log_dir)
+		self.assertEqual(logged(second, "comments.txt"), ["Alice: one", "Bob: while off"])
 
 	def test_likes_still_being_summed_are_written_at_the_end(self):
 		# F11

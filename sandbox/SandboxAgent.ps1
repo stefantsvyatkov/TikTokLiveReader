@@ -174,6 +174,11 @@ while ($true) {
         # A fresh NVDA configuration per run: no welcome dialog, update check or usage question, the
         # silent synthesizer, and the add-on installed by copying it into the add-ons folder.
         $config = Join-Path $work "$id\config"
+        # In secure mode NVDA leaves --config-path aside for its own folder, a portable copy's userConfig.
+        if ($scenario -eq "secure") {
+            $config = Join-Path $nvdaHome "userConfig"
+            if (Test-Path $config) { Remove-Item $config -Recurse -Force }
+        }
         $texts = Join-Path $work "$id\texts"
         New-Item -ItemType Directory -Force -Path $config, $texts | Out-Null
         # Scenarios ending in -bg run NVDA in Bulgarian.
@@ -193,6 +198,14 @@ while ($true) {
             Get-ChildItem (Join-Path $stage "extra-addons") -Directory | ForEach-Object {
                 Copy-Item $_.FullName (Join-Path $config "addons\$($_.Name)") -Recurse
             }
+        }
+        # secure: NVDA as on the sign-in and UAC screens, where it keeps no log; sandbox\secure_probe
+        # writes what runs.
+        $mode = @()
+        if ($scenario -eq "secure") {
+            Copy-Item (Join-Path $stage "secure_probe") (Join-Path $config "addons\secureProbe") -Recurse
+            $env:TIKTOK_SECURE_PROBE = Join-Path $out "secure-probe.json"
+            $mode = @("--secure")
         }
         # Without a byte order mark: the add-on reads the file as plain UTF-8 (finding F29).
         $ini = @("[main]", "username = host", "text_files_destination = $texts")
@@ -227,7 +240,7 @@ while ($true) {
 
         $nvdaLog = Join-Path $out "nvda.log"
         Start-Process -FilePath (Join-Path $nvdaHome "nvda.exe") `
-            -ArgumentList "--config-path=$config", "--log-file=$nvdaLog", "--log-level=12"
+            -ArgumentList (@("--config-path=$config", "--log-file=$nvdaLog", "--log-level=12") + $mode)
 
         $python = Join-Path $stage "python313\python.exe"
         $driver = Join-Path $stage "driver\driver.py"
@@ -261,7 +274,7 @@ while ($true) {
         Copy-Item $texts (Join-Path $out "texts") -Recurse -ErrorAction SilentlyContinue
         Copy-Item (Join-Path $config "tiktokLiveReader.ini") $out -ErrorAction SilentlyContinue
         Copy-Item (Join-Path $work "$id\recordings") $out -Recurse -ErrorAction SilentlyContinue
-        Remove-Item Env:\TIKTOK_REPLAY, Env:\TIKTOK_REPLAY_PACE, Env:\TIKTOK_REPLAY_CONTROL, Env:\TIKTOK_REPLAY_STREAM -ErrorAction SilentlyContinue
+        Remove-Item Env:\TIKTOK_REPLAY, Env:\TIKTOK_REPLAY_PACE, Env:\TIKTOK_REPLAY_CONTROL, Env:\TIKTOK_REPLAY_STREAM, Env:\TIKTOK_SECURE_PROBE -ErrorAction SilentlyContinue
         Set-Content -Path (Join-Path $out "done.txt") -Value $exitCode
     }
 

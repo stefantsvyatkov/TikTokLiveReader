@@ -41,7 +41,15 @@ DEFAULT_SOUNDS = {
 	"play_sounds": False,
 	"volume": 70,
 }
-EVENT_SECTIONS = ("events", "auto_speak", "sound_events")
+# Every section but main with its keys and their default values.
+SECTION_DEFAULTS = {
+	"events": DEFAULT_EVENT_PREFS,
+	"auto_speak": {**DEFAULT_EVENT_PREFS, "enabled": False},
+	"sound_events": DEFAULT_EVENT_PREFS,
+	"behavior": DEFAULT_BEHAVIOR,
+	"sounds": DEFAULT_SOUNDS,
+	"recording": DEFAULT_RECORDING,
+}
 
 
 def user_config_dir():
@@ -177,23 +185,26 @@ def apply_config_defaults(config):
 		config["main"] = {"username": ""}
 	if "text_files_destination" not in config["main"]:
 		config["main"]["text_files_destination"] = str(DEFAULT_LOG_DIR)
-	for section in EVENT_SECTIONS:
-		if section not in config:
-			config[section] = {}
-		for key, value in DEFAULT_EVENT_PREFS.items():
-			if key not in config[section]:
-				config[section][key] = _as_ini(value)
-	for section, defaults in (
-		("behavior", DEFAULT_BEHAVIOR),
-		("sounds", DEFAULT_SOUNDS),
-		("recording", DEFAULT_RECORDING),
-	):
+	for section, defaults in SECTION_DEFAULTS.items():
 		if section not in config:
 			config[section] = {}
 		for key, value in defaults.items():
 			if key not in config[section]:
 				config[section][key] = _as_ini(value)
 	return config
+
+
+def _drop_bad_values(config):
+	"""Remove the values that are not what their key holds (a word for a number), so
+	that each is replaced by its default and not all the settings with it."""
+	for section, defaults in SECTION_DEFAULTS.items():
+		for key, default in defaults.items():
+			read = {bool: config.getboolean, int: config.getint}.get(type(default), config.get)
+			try:
+				read(section, key, fallback=default)
+			except ValueError:
+				log.warning(f"TikTok Live Reader: {section}.{key} cannot be read; using its default")
+				config.remove_option(section, key)
 
 
 def _section(config, section):
@@ -263,14 +274,18 @@ def load(otherwise=None):
 
 def load_and_complete():
 	"""The settings in the file, which is written back with every missing key filled
-	in; all defaults when that fails."""
+	in; all defaults when it cannot be read."""
 	try:
-		config = apply_config_defaults(read_config_file())
-		loaded = from_config(config)
-		_write_config(config)
+		config = read_config_file()
+		_drop_bad_values(config)
+		loaded = from_config(apply_config_defaults(config))
 	except Exception:
 		log.warning("TikTok Live Reader: the settings file cannot be read; using the defaults", exc_info=True)
 		return Settings()
+	try:
+		_write_config(config)
+	except Exception:
+		log.warning("TikTok Live Reader: the settings file cannot be written", exc_info=True)
 	loaded.text_files_destination = resolve_destination(loaded.text_files_destination)
 	loaded.recordings_folder = resolve_destination(loaded.recordings_folder, DEFAULT_RECORDINGS_DIR)
 	return loaded

@@ -158,9 +158,8 @@ instead of 85 and leave no event loop unclosed.
 Fixed in phase 3 (2026-10-13): F4, F5, F6, F8, F13, F32, F33. Every event
 carries TikTok's message id and `pipeline.handle` handles each (kind, id) once;
 the text and one-second rules are gone, a person still counts once as a
-follower and as a visitor. With kept text files, comment and event lines of
-earlier sessions are not logged again (the history sent on connecting); a
-comment identical to one in those files is skipped, the one case left of F5.
+follower and as a visitor. With kept text files, the history sent on connecting
+is not logged again (F68).
 `tools/check_addon.py` on the three 2026-10-13 lives, before -> after: comments
 78 -> 102 of 102, 92 -> 96 of 97 (the one left is a sticker, F31) and 43 -> 45
 of 45; shares 58 -> 71 of 71; the like sums that were off by a repeated message
@@ -501,6 +500,35 @@ each with a test that failed before:
   - with archiving switched on after a live, a connection never made was archived
     in that live's place;
   - navigation in the top lists went on from its place in another live's (as F41).
+
+Found by Claude Fable, which read the whole code on 2026-12-28 at the user's
+wish, and fixed the same day:
+
+- F67 The add-on ran on Windows' secure screens too (sign-in, UAC), for someone
+  who copied it there with NVDA's button for that. NVDA runs there as the system
+  user, and the settings dialog's Browse, Export and Import open files. Now
+  `__init__.py` gives NVDA an empty plugin in secure mode and imports nothing.
+- F68 The one case left of F5: with the text files kept, a comment the same person
+  had made in an earlier live was not written, counted or spoken in any later one,
+  and no line of events.txt was written twice. Now only the history is compared
+  with the kept comments. TikTok marks it (`is_history`), the library drops the
+  mark from its events, so the adapter takes it from `WebsocketResponseEvent`. In
+  the six recordings of lives joined under way the history is the last 6 or 7
+  comments, nothing else, all marked, within 0.5 s, each with the id it had live;
+  the user's own lives, joined as they start, have none. Two recordings of one live
+  20 s apart, replayed in turn with the files kept, have the comments in both
+  written once. Left: a comment from before connecting, the same as a kept one of
+  another live, is not written (it would not be spoken either).
+- F69 A viewers, lines or positions file that is JSON of another shape stopped the
+  add-on from loading. What can be read of it is used. A viewers file that cannot be
+  read at all is copied to `tiktokLiveReader-viewers.damaged.json` before it is
+  first written over: the names in it are the user's.
+- F70 A settings file that could be read but not written (read-only) gave the
+  defaults, without the user name, until NVDA started again; one bad value in it
+  (a word for a number) did the same, and the next saving made it so for good. A
+  bad value now loses only itself. An imported file with one is still refused.
+- F71 Switching on again during the puzzle's alarm stopped the rings to come, not
+  the one under way (up to 8 s).
 
 Navigation no longer waits while a slow folder holds a writer at its file, but
 making, clearing and archiving the files is still done by the main thread. Not

@@ -20,9 +20,12 @@ class Person:
 
 @dataclass(frozen=True)
 class Comment:
+	"""``history``: from before connecting, sent by TikTok on connecting."""
+
 	message_id: int
 	user: Person | None
 	text: object
+	history: bool = False
 
 
 @dataclass(frozen=True)

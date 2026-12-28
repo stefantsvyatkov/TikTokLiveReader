@@ -8,6 +8,7 @@ with where each names its viewer, in tiktokLiveReader-lines.json, written when a
 session ends. A viewer renamed is named so in the lines already written as well."""
 
 import json
+import shutil
 import threading
 from dataclasses import dataclass
 
@@ -55,6 +56,8 @@ _people = {}
 # The names each viewer had before a rename or a restore: a line formatted with
 # one of them and written just after is named anew when noted.
 _replaced = {}
+# The files that were there and could not be read.
+_unread = set()
 # The text files a viewer's lines are in: not stats.txt, which names nobody.
 LINE_FILES = tuple(name for name in store.SESSION_FILES if name != store.STATS)
 
@@ -74,16 +77,35 @@ def key_of(person):
 	return "@" + handle if handle else ""
 
 
+def entries(found, *fields):
+	"""The people in a part of a file (key -> entry), each with ``fields`` as text.
+	What is no such entry is left out: the file may be damaged or edited by hand."""
+	if not isinstance(found, dict):
+		return {}
+	return {
+		str(key): {field: _text(entry.get(field)) for field in fields}
+		for key, entry in found.items()
+		if isinstance(entry, dict)
+	}
+
+
+def named(found):
+	"""The names the host gave in a part of a file, as ``names`` gives them."""
+	people = entries(found, "custom", "name", "handle")
+	return {key: entry for key, entry in people.items() if entry["custom"]}
+
+
 def _entry(viewer):
 	return {"name": viewer.name, "handle": viewer.handle}
 
 
 def _viewer(key, entry):
-	return Viewer(key, _text(entry.get("name")), _text(entry.get("handle")))
+	return Viewer(key, entry["name"], entry["handle"])
 
 
 def load():
-	"""Read what was kept; nothing when the files are missing or damaged."""
+	"""Read what was kept; nothing when the files are missing, and what can be read of
+	damaged ones."""
 	global _live
 	data = _read(PATH)
 	lines = _read(LINES_PATH)
@@ -92,23 +114,27 @@ def load():
 		_always.clear()
 		_lines.clear()
 		_people.clear()
-		_names.update(
-			{str(k): dict(v) for k, v in (data.get("names") or {}).items() if _text(v.get("custom"))}
-		)
-		_always.update({str(k): dict(v) for k, v in (data.get("ignored") or {}).items()})
-		live = data.get("live") or {}
+		_names.update(named(data.get("names")))
+		_always.update(entries(data.get("ignored"), "name", "handle"))
+		live = _part(data, "live")
+		started = live.get("started")
 		_live = {
 			"user": _text(live.get("user")),
-			"started": int(live.get("started") or 0),
+			"started": started if isinstance(started, int) else 0,
 			"ended": bool(live.get("ended")),
-			"ignored": {str(k): dict(v) for k, v in (live.get("ignored") or {}).items()},
+			"ignored": entries(live.get("ignored"), "name", "handle"),
 		}
-		for key, entry in (lines.get("people") or {}).items():
-			_people[str(key)] = _viewer(str(key), entry)
-		for line, value in (lines.get("lines") or {}).items():
+		for key, entry in entries(lines.get("people"), "name", "handle").items():
+			_people[key] = _viewer(key, entry)
+		for line, value in _part(lines, "lines").items():
 			entry = _line_entry(value)
 			if entry[0] in _people:
 				_lines[line] = entry
+
+
+def _part(data, name):
+	value = data.get(name)
+	return value if isinstance(value, dict) else {}
 
 
 def _line_entry(value):
@@ -122,18 +148,27 @@ def _line_entry(value):
 
 
 def _read(path):
+	_unread.discard(path)
 	try:
 		data = json.loads(path.read_text(encoding="utf-8"))
-		return data if isinstance(data, dict) else {}
+		if not isinstance(data, dict):
+			raise ValueError("not an object")
+		return data
 	except FileNotFoundError:
 		return {}
 	except Exception:
-		log.debugWarning(f"TikTok Live Reader: reading {path.name}", exc_info=True)
+		log.warning(f"TikTok Live Reader: {path.name} cannot be read", exc_info=True)
+		_unread.add(path)
 		return {}
 
 
 def _write(path, data):
 	try:
+		if path in _unread:
+			# The names in it may still be of use: the first writing does not end them.
+			if path == PATH:
+				shutil.copy2(path, path.with_suffix(".damaged.json"))
+			_unread.discard(path)
 		settings.replace_file(path, json.dumps(data, ensure_ascii=False))
 	except Exception:
 		log.debugWarning(f"TikTok Live Reader: writing {path.name}", exc_info=True)

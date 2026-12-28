@@ -1,7 +1,13 @@
 """The sound queue and the speech reader (announcer.py), with no sound played."""
 
+import sys
+import tempfile
+import threading
 import time
+import types
 import unittest
+import wave
+from pathlib import Path
 from unittest import mock
 
 from . import feed as f
@@ -14,7 +20,7 @@ settings = f.addon_settings
 class Sounds(unittest.TestCase):
 	def setUp(self):
 		self.manager = announcer.SoundManager(announcer.ADDON_DIR)
-		self.manager.play_now = lambda fname, gain=1.0: time.sleep(0.3)
+		self.manager.play_now = lambda fname, gain=1.0, stopped=None: time.sleep(0.3)
 		self.addCleanup(self.manager.stop)
 
 	def test_switched_off_and_on_during_a_sound(self):
@@ -97,3 +103,96 @@ class Speech(unittest.TestCase):
 
 if __name__ == "__main__":
 	unittest.main()
+
+
+class _Player:
+	"""nvwave.WavePlayer as far as it matters here: what it is fed plays in real time."""
+
+	made = None
+	RATE = 8000
+
+	def __init__(self, **kwargs):
+		self.fed = 0
+		self.stopped = threading.Event()
+		type(self).made = self
+
+	def setVolume(self, **kwargs):
+		pass
+
+	def feed(self, data):
+		self.fed += len(data)
+		self.stopped.wait(len(data) / 2 / self.RATE)
+
+	def stop(self):
+		self.stopped.set()
+
+	def sync(self):
+		pass
+
+	def close(self):
+		pass
+
+
+class PuzzleAlarm(unittest.TestCase):
+	"""F71: switching on again left the ring under way playing, up to 8 s."""
+
+	SECONDS = 4
+
+	def setUp(self):
+		folder = tempfile.TemporaryDirectory()
+		self.addCleanup(folder.cleanup)
+		ring = Path(folder.name) / "ring.wav"
+		with wave.open(str(ring), "wb") as wav:
+			wav.setnchannels(1)
+			wav.setsampwidth(2)
+			wav.setframerate(_Player.RATE)
+			wav.writeframes(bytes(2 * _Player.RATE * self.SECONDS))
+		_Player.made = None
+		self.nvwave = types.SimpleNamespace(WavePlayer=_Player)
+		config = types.SimpleNamespace(conf={"audio": {"outputDevice": "default"}})
+		for patch in (
+			mock.patch.dict(sys.modules, {"nvwave": self.nvwave, "config": config}),
+			mock.patch.object(announcer, "PUZZLE_SOUND", ring),
+			mock.patch.object(announcer, "sound_manager", announcer.SoundManager(announcer.ADDON_DIR)),
+		):
+			patch.start()
+			self.addCleanup(patch.stop)
+		self.alarm = announcer.Alarm()
+		self.addCleanup(self.alarm.stop)
+
+	def test_stopping_ends_the_ring_under_way(self):
+		said = []
+		self.alarm.start(then=lambda: said.append("ended"))
+		self.assertTrue(f.wait_until(lambda: _Player.made and _Player.made.fed))
+		self.alarm.stop()
+		self.assertTrue(_Player.made.stopped.is_set())
+		time.sleep(0.3)
+		self.assertLess(_Player.made.fed, 2 * _Player.RATE)
+		self.assertEqual(said, [])
+
+	def test_stopping_before_the_player_has_the_sound(self):
+		making, go_on = threading.Event(), threading.Event()
+
+		def slow_player(**kwargs):
+			making.set()
+			go_on.wait(5)
+			return _Player(**kwargs)
+
+		self.nvwave.WavePlayer = slow_player
+		self.alarm.start()
+		self.assertTrue(making.wait(5))
+		self.alarm.stop()
+		go_on.set()
+		self.assertTrue(f.wait_until(lambda: _Player.made))
+		time.sleep(0.2)
+		self.assertEqual(_Player.made.fed, 0)
+
+	def test_a_ring_not_stopped_plays_to_its_end(self):
+		with (
+			mock.patch.object(_Player, "RATE", _Player.RATE * 100),
+			mock.patch.object(announcer, "ALARM_TIMES", 1),
+		):
+			said = []
+			self.alarm.start(then=lambda: said.append("ended"))
+			self.assertTrue(f.wait_until(lambda: said))
+		self.assertEqual(_Player.made.fed, 2 * 8000 * self.SECONDS)

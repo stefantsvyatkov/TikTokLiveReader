@@ -89,6 +89,12 @@ def comment(who, text):
 	return _message(proto_events.CommentEvent(user=who, content=text))
 
 
+def history(message):
+	"""``message`` as TikTok sends it on connecting, from before that."""
+	message.is_history = True
+	return message
+
+
 @_in_runtime
 def gift(who, name, diamonds=1, count=1, repeat_end=1, streakable=True):
 	return _message(
@@ -338,8 +344,11 @@ class _RecordingSounds:
 		if on_complete:
 			on_complete()
 
-	def play_now(self, fname, gain=1.0):
+	def play_now(self, fname, gain=1.0, stopped=None):
 		self.played.append((fname, "now"))
+
+	def stop_playing(self):
+		pass
 
 	def set_volume(self, volume):
 		pass

@@ -11,9 +11,10 @@ EMPTY = {"version": 1, "files": {}}
 
 
 def read():
-	"""The line per file key; nothing when the file is missing or unreadable."""
+	"""The line per file key; nothing when the file is missing or damaged."""
 	try:
-		return json.loads(settings.POSITIONS_PATH.read_text(encoding="utf-8")).get("files", {})
+		files = json.loads(settings.POSITIONS_PATH.read_text(encoding="utf-8"))["files"]
+		return {key: max(int(entry["line"]), -1) for key, entry in files.items()}
 	except Exception:
 		return {}
 

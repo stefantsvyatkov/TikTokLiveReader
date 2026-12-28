@@ -2,11 +2,15 @@
 
 import array
 import dataclasses
+import importlib.util
 import json
 import re
+import stat
+import sys
 import tempfile
 import threading
 import time
+import types
 import unittest
 from unittest import mock
 from pathlib import Path
@@ -897,6 +901,18 @@ class FoldersAndFilesOutOfReach(PluginTest):
 			self.assertEqual(settings.load_and_complete().username, "")
 		self.assertEqual(settings.load().username, "someone")
 
+	def test_a_damaged_positions_file_does_not_stop_the_add_on(self):
+		for text in (
+			"[1]",
+			'{"files": [1]}',
+			'{"files": {"comments": 5}}',
+			'{"files": {"comments": {"line": "x"}}}',
+		):
+			with self.subTest(text=text):
+				make_plugin(behavior={"clear_on_start": False})
+				settings.POSITIONS_PATH.write_text(text, encoding="utf-8")
+				self.assertEqual(set(G.GlobalPlugin().filePositions.values()), {-1})
+
 	def test_events_are_spoken_when_the_files_cannot_be_written(self):
 		plugin, _log_dir = make_plugin(auto_speak={"enabled": True})
 		with mock.patch.object(store, "append", side_effect=OSError("P: is gone")):
@@ -907,12 +923,60 @@ class FoldersAndFilesOutOfReach(PluginTest):
 		return f._ReplayClient.session.speech
 
 
+class SecureScreens(unittest.TestCase):
+	"""F67: on the sign-in and UAC screens NVDA runs as the system user."""
+
+	def plugin_class(self, secure):
+		name = f"addonWhenSecure{secure}"
+		real = types.SimpleNamespace(GlobalPlugin=object())
+		stand_ins = {
+			"globalVars": types.SimpleNamespace(appArgs=types.SimpleNamespace(secure=secure)),
+			f"{name}.globalPlugin": real,
+		}
+		spec = importlib.util.spec_from_file_location(
+			name, support.ADDON / "__init__.py", submodule_search_locations=[str(support.ADDON)]
+		)
+		with mock.patch.dict(sys.modules, stand_ins):
+			package = sys.modules[name] = importlib.util.module_from_spec(spec)
+			spec.loader.exec_module(package)
+		return package.GlobalPlugin, real.GlobalPlugin
+
+	def test_nothing_of_the_add_on_runs_there(self):
+		loaded, _real = self.plugin_class(secure=True)
+		self.assertIs(loaded, sys.modules["globalPluginHandler"].GlobalPlugin)
+
+	def test_it_runs_elsewhere(self):
+		loaded, real = self.plugin_class(secure=False)
+		self.assertIs(loaded, real)
+
+
 class SettingsFile(unittest.TestCase):
 	def test_a_percent_sign_in_a_folder_is_kept(self):
 		plugin, log_dir = make_plugin()
 		plugin.settings.text_files_destination = str(log_dir / "100% live")
 		plugin._apply_settings(plugin.settings)
 		self.assertEqual(G.GlobalPlugin().settings.text_files_destination, str(log_dir / "100% live"))
+
+	def test_a_file_that_cannot_be_written_is_still_read(self):
+		make_plugin(main={"username": "someone"})
+		settings.CONFIG_PATH.chmod(stat.S_IREAD)
+		self.addCleanup(settings.CONFIG_PATH.chmod, stat.S_IWRITE)
+		self.assertEqual(G.GlobalPlugin().settings.username, "someone")
+		self.assertEqual(settings.load().username, "someone")
+
+	def test_a_bad_value_loses_only_itself(self):
+		make_plugin(
+			main={"username": "someone"},
+			behavior={"retry_count": "abc", "clear_on_start": False},
+			auto_speak={"enabled": "maybe", "gifts": False},
+			sounds={"volume": "3.5", "play_sounds": True},
+		)
+		for _start in range(2):
+			loaded = settings.load_and_complete()
+			self.assertEqual((loaded.username, loaded.clear_on_start), ("someone", False))
+			self.assertEqual((loaded.retry_count, loaded.volume, loaded.auto_speak_enabled), (3, 70, False))
+			self.assertEqual((loaded.auto_speak["gifts"], loaded.play_sounds), (False, True))
+		self.assertEqual(settings.read_config_file()["behavior"]["retry_count"], "3")
 
 	def test_a_full_disk_leaves_the_file_as_it_was(self):
 		make_plugin(main={"username": "someone"})

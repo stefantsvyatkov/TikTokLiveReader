@@ -109,6 +109,7 @@ def event_classes():
 			GiftEvent,
 			JoinEvent,
 			LikeEvent,
+			WebsocketResponseEvent,
 		)
 
 		classes = {
@@ -119,6 +120,7 @@ def event_classes():
 			"GiftEvent": GiftEvent,
 			"JoinEvent": JoinEvent,
 			"LikeEvent": LikeEvent,
+			"WebsocketResponseEvent": WebsocketResponseEvent,
 		}
 		# Gone in TikTokLive 7 (1.8 imported DiggEvent unconditionally, F16).
 		classes.update(_optional(module, "DiggEvent"))
@@ -156,9 +158,17 @@ def new_client(username, classes, deliver, on_connected, on_live_end):
 
 			client.add_listener(event, listener)
 
+		# TikTok marks the history; the library drops the mark from its events, but
+		# gives the whole response before them.
+		history = set()
+
+		async def response(library_event):
+			history.update(message.msg_id for message in library_event.raw.messages if message.is_history)
+
+		client.add_listener(classes["WebsocketResponseEvent"], response)
 		for name in ("CommentEvent", "CommentsEvent", "EmoteChatEvent", "ScreenChatEvent"):
 			if classes[name]:
-				listen(classes[name], _comment)
+				listen(classes[name], lambda library_event: _comment(library_event, history))
 		listen(classes["FollowEvent"], _follow)
 		listen(classes["GiftEvent"], _gift)
 		listen(classes["LikeEvent"], _like)
@@ -400,8 +410,9 @@ def _comment_text(event):
 	return getattr(display_text, "default_pattern", None) or getattr(display_text, "key", None)
 
 
-def _comment(event):
-	return events.Comment(message_id(event), _user(event), _comment_text(event))
+def _comment(event, history=()):
+	number = message_id(event)
+	return events.Comment(number, _user(event), _comment_text(event), number in history)
 
 
 def _follow(event):

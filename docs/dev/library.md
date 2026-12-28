@@ -62,7 +62,8 @@ connect). `EVENT_MAPPINGS[method]().parse(payload)` makes the event;
 `SocialEvent` whose `base_message.display_text.key` contains "follow" or
 "share", and `LiveEndEvent` from a `ControlEvent` with action ENDED or
 SUSPENDED (the library then disconnects itself, so `run()` returns cleanly).
-`WebsocketResponseEvent` is emitted for every message.
+`WebsocketResponseEvent` is emitted for every message, before its own event, with
+the whole frame: the only way to `is_history`, which the events do not keep (F68).
 
 The message id is `event.base_message.message_id`.
 

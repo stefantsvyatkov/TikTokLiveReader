@@ -308,6 +308,54 @@ def scenario_puzzle(run, language="en"):
 	)
 	run.end_stream("end")
 	run.hear(f"^{says['ended']}$", "the next live ends as usual", timeout=30)
+	# Its line is written once the ring is over: 8 s after it began, when nothing stops it (F71).
+	run.end_stream("hold")
+	run.press_and_hear("nvda+control+shift+t", f"^{says['on']}$", "switching on once more")
+	run.hear(f"^{says['connected']}$", "connected once more")
+	time.sleep(3)
+	rung = len(ALARM_LINE.findall(run.log.text()))
+	run.end_stream("puzzle")
+	time.sleep(4)
+	run.check("the ring is under way", len(ALARM_LINE.findall(run.log.text())) == rung, "no line of it yet")
+	run.end_stream("end")
+	press("nvda+control+shift+t")
+	started = time.monotonic()
+	while time.monotonic() - started < 12 and len(ALARM_LINE.findall(run.log.text())) == rung:
+		time.sleep(0.05)
+	took = time.monotonic() - started
+	run.check("switching on stops the ring under way", took < 1.5, f"{took:.2f} s after the key")
+
+
+def scenario_secure(run):
+	"""NVDA in secure mode, as on the sign-in and UAC screens: nothing of the add-on
+	runs, and its key opens no settings (F67). NVDA keeps no log there; the secure
+	probe's file tells what runs."""
+	probe_file = run.out / "secure-probe.json"
+	started = time.monotonic()
+	while time.monotonic() - started < 60 and not probe_file.exists():
+		time.sleep(0.5)
+	if not run.check(
+		"NVDA started with the probe", probe_file.exists(), f"{time.monotonic() - started:.1f} s"
+	):
+		return
+	time.sleep(0.5)
+	found = json.loads(probe_file.read_text(encoding="utf-8"))
+	run.check("NVDA is in secure mode", found["secure"] is True, repr(found["secure"]))
+	run.check(
+		"the add-on's place is taken by an empty plugin",
+		"globalPluginHandler" in found["plugins"] and not any("Tiktok" in name for name in found["plugins"]),
+		repr(found["plugins"]),
+	)
+	run.check(
+		"none of its modules is loaded",
+		found["modules"] == ["globalPlugins.TiktokLiveReader"],
+		repr(found["modules"]),
+	)
+	press("nvda+control+shift+l")
+	time.sleep(4)
+	run.check(
+		"its key opens no settings", offset_from_center("TikTok Live Reader Settings") is None, "no window"
+	)
 
 
 KEYEVENTF_UNICODE = 0x0004
@@ -1268,6 +1316,7 @@ SCENARIOS = {
 	"viewers-live": scenario_viewers_live,
 	"puzzle": scenario_puzzle,
 	"puzzle-bg": lambda run: scenario_puzzle(run, "bg"),
+	"secure": scenario_secure,
 }
 
 

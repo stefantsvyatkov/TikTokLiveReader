@@ -430,6 +430,40 @@ class IgnoringAlways(ViewerTest):
 		viewers.load()
 		self.assertEqual(viewers.always_ignored(), [])
 
+	def test_a_file_of_another_shape_does_not_stop_the_add_on(self):
+		good = {"custom": "Ally", "name": "Alice", "handle": "alice.tt"}
+		for data in (
+			{"names": {"1": good, "2": 5, "3": {"custom": ["x"]}}, "ignored": [1], "live": "x"},
+			{"names": {"1": good}, "ignored": {"1": 5}, "live": {"started": "abc", "ignored": 7}},
+			{
+				"names": {"1": {**good, "extra": 1}},
+				"live": {"user": 3, "started": None, "ignored": {"4": []}},
+			},
+		):
+			with self.subTest(data=data):
+				viewers.PATH.write_text(json.dumps(data), encoding="utf-8")
+				viewers.LINES_PATH.write_text(
+					json.dumps({"people": {"1": 5, "2": {"name": 7}}, "lines": ["x"]}), encoding="utf-8"
+				)
+				G.GlobalPlugin()
+				self.assertEqual(viewers.names(), {"1": good})
+				self.assertEqual(viewers.always_ignored(), [])
+				self.assertFalse(viewers.ignored("4"))
+
+	def test_a_damaged_file_is_kept_aside_when_a_new_one_is_written(self):
+		aside = viewers.PATH.with_suffix(".damaged.json")
+		self.addCleanup(aside.unlink, missing_ok=True)
+		text = '{"names": {"1": {"custom": "Ally"'
+		viewers.PATH.write_text(text, encoding="utf-8")
+		viewers.load()
+		self.assertFalse(aside.exists())
+		viewers.ignore(viewer(alice), always=True)
+		self.assertEqual(aside.read_text(encoding="utf-8"), text)
+		viewers.ignore(viewer(bob), always=True)
+		self.assertEqual(aside.read_text(encoding="utf-8"), text)
+		viewers.load()
+		self.assertTrue(viewers.ignored(str(alice.id)) and viewers.ignored(str(bob.id)))
+
 	def test_the_file_holds_names_and_handles(self):
 		viewers.ignore(viewer(alice), always=True)
 		viewers.rename(viewer(bob), "Brother")

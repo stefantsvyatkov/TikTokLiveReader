@@ -177,7 +177,9 @@ MB after, 0.13-0.50 s after the off key). On 2026-12-27 after F52-F63: 1002 step
 the twelve scenarios (45 minutes, beside other sessions' emulators and builds),
 stress the same (22 of 22, median 0.13-0.14 s, 155-165 MB before and 232-242
 MB after). One step failed, in `viewers` on 2026.1.1: Explorer took 3.7 s to open
-its own menu, and the driver looked after 2 s; it now waits up to 10 s.
+its own menu, and the driver looked after 2 s; it now waits up to 10 s. On
+2026-12-28 after F67-F71: 1020 steps in thirteen scenarios, all passed (52 minutes),
+stress the same (22 of 22, median 0.13 s, 139-165 MB before and 227-235 MB after).
 
 ### Other add-ons
 
@@ -313,10 +315,18 @@ which names the host's account). It checks the text, not "The live has
 ended"; the alarm's three lines in NVDA's input/output log ("the puzzle's
 alarm, 1 of 3"), 17.5 to 21 s apart (the pause and the 8 s ring); the text
 after the first; and that the key then switches the add-on on and a plain end that
-follows says "The live has ended". `puzzle-bg` does the same in Bulgarian. The
+follows says "The live has ended"; since 2026-12-28 also that the key pressed 4 s
+into a ring stops it (F71: at once on the three versions). `puzzle-bg` does the same in Bulgarian. The
 sound is not heard (the sandbox is muted); its playing is what the log shows.
 The first run (2026-12-14, the three versions, both languages) passed all 66
 steps: the rings 18.0 to 18.1 s apart, so the sandbox's Windows has Ring10.
+
+`secure` (2026-12-28, F67) starts NVDA with `--secure`, as it runs on the sign-in
+and UAC screens. NVDA keeps no log then, so a test add-on, `sandbox/secure_probe`,
+writes which global plugins run and which of the add-on's modules are loaded; the
+settings key must open no window. On the code before F67 (2026.3) the add-on was
+loaded there and its key opened the settings. NVDA leaves `--config-path` aside in that mode, so
+both add-ons go into the portable copy's `userConfig`.
 
 The first sandbox run (2026-11-30, 2026.3) found the menu opening with no item
 chosen ("Context menu" alone until a Down arrow); since the fix NVDA says

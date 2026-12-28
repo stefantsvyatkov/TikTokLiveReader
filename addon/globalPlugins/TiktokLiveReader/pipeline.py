@@ -3,7 +3,6 @@ lines in the text files, the counters, the stats and top files, and what is
 announced. Runs on the connection thread; holds the state of the session."""
 
 import datetime
-import re
 import threading
 import time
 import unicodedata
@@ -123,7 +122,7 @@ def _remember_user(uid, name, handle=None):
 
 def _sanitize_name(name):
 	if isinstance(name, str):
-		name = LINE_BREAKS.sub(" ", name)
+		name = store.LINE_BREAKS.sub(" ", name)
 	if not _settings.clean_usernames or not isinstance(name, str):
 		return name
 	out = []
@@ -167,12 +166,9 @@ def _original_name(name, person=None):
 	return handle or name
 
 
-LINE_BREAKS = re.compile(r"[\r\n\u2028\u2029]+")
-
-
 def _one_line(text):
 	"""Each entry is one line of its file (F9)."""
-	return LINE_BREAKS.sub(" ", str(text)).strip()
+	return store.LINE_BREAKS.sub(" ", str(text)).strip()
 
 
 _NAME_MARK = ""
@@ -444,16 +440,18 @@ def _on_follow(event):
 	global total_followers
 	_track_user(event.user)
 
-	unique_id = event.user.unique_id if event.user.unique_id is not None else event.user.nickname
-	if unique_id in _known_followers:
-		return
-	_known_followers.add(unique_id)
+	# TikTokLive gives no user when TikTok sent none (F72): nobody to know again.
+	follower = (event.user.unique_id or event.user.nickname) if event.user else None
+	if follower:
+		if follower in _known_followers:
+			return
+		_known_followers.add(follower)
 
 	total_followers += 1
 	if viewers.ignored(event.user):
 		update_stats_file()
 		return
-	name = _clean_name(event.user.nickname, event.user)
+	name = _clean_name(_display_name(event.user), event.user)
 	_write(store.FOLLOWERS, f"{name}  {_now()}", event.user, name)
 	# Translators: Announced when a new user follows the streamer. {name} is the user's name.
 	speak_msg, at = _with_name(_("New follower: {name}"), name)
@@ -521,7 +519,7 @@ def _on_like(event):
 def _on_share(event):
 	_track_user(event.user)
 
-	display_name = _clean_name(event.user.nickname, event.user)
+	display_name = _clean_name(_display_name(event.user), event.user)
 	if event.repost:
 		# Translators: Announced when a user reposts the live, showing it to their followers. {name} is the user's name.
 		msg, at = _with_name(_("{name} reposted the live"), display_name)

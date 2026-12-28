@@ -524,11 +524,9 @@ class SettingsDialog(wx.Dialog):
 			return
 		self._stop_learning.clear()
 		self.learn.SetLabel(_("St&op"))
-		try:
-			volume = self.volume.GetValue()
-		except Exception:
-			volume = 100
-		self._learning_thread = threading.Thread(target=self._play_each_sound, args=(volume,), daemon=True)
+		# An imported volume is only in the slider until now.
+		announcer.sound_manager.set_volume(self.volume.GetValue())
+		self._learning_thread = threading.Thread(target=self._play_each_sound, daemon=True)
 		self._learning_thread.start()
 
 	def _wait(self, seconds):
@@ -539,7 +537,7 @@ class SettingsDialog(wx.Dialog):
 			time.sleep(0.1)
 		return not self._stop_learning.is_set()
 
-	def _play_each_sound(self, volume):
+	def _play_each_sound(self):
 		"""Name each event, then play its sound, until the end or Stop."""
 		try:
 			if not self._wait(2.0):
@@ -555,7 +553,6 @@ class SettingsDialog(wx.Dialog):
 				(_("Sharing"), "shares"),
 				(_("Visitor"), "visitors"),
 			)
-			announcer.sound_manager.set_volume(volume)
 			for label, event_key in sequence:
 				if self._stop_learning.is_set():
 					break
@@ -577,7 +574,12 @@ class SettingsDialog(wx.Dialog):
 		except Exception:
 			log.exception("TikTok Live Reader: learning the sounds")
 		finally:
-			wx.CallAfter(self.learn.SetLabel, _("L&earn sounds"))
+			wx.CallAfter(self._learning_ended)
+
+	def _learning_ended(self):
+		# wx makes a control false once its dialog is gone: closed while learning.
+		if self.learn:
+			self.learn.SetLabel(_("L&earn sounds"))
 
 	def stop_learning(self):
 		self._stop_learning.set()

@@ -6,6 +6,7 @@ its threads finish by themselves, and nothing they still report reaches the
 pipeline or the plugin (1.8 waited for them for 3 s (F27) and let an old
 connection end the next session (F2))."""
 
+import functools
 import threading
 import time
 
@@ -45,11 +46,18 @@ def _write_files_regularly(run):
 	leave two running, F23)."""
 	ticks = 0
 	while not run.stopped.is_set():
+		due = []
 		if ticks % 10 == 0:
-			pipeline.write_top_files()
+			due.append(pipeline.write_top_files)
 		if ticks % 30 == 0:
-			pipeline.update_stats_file(force=True)
-		pipeline.flush_stats_file()
+			due.append(functools.partial(pipeline.update_stats_file, force=True))
+		due.append(pipeline.flush_stats_file)
+		for write in due:
+			try:
+				write()
+			except Exception:
+				# One that fails stops neither the others nor its own next time (F73).
+				log.exception("TikTok Live Reader: writing the stats and the top lists")
 		ticks += 1
 		run.stopped.wait(1)
 

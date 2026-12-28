@@ -118,6 +118,20 @@ class FollowsSharesVisitors(unittest.TestCase):
 		self.assertEqual(logged(r, "events.txt"), ["Alice shared the live", "Bob reposted the live"])
 		self.assertEqual(r.speech, ["Alice shared the live", "Bob reposted the live"])
 
+	def test_a_follow_or_share_without_a_user_is_someone_s(self):
+		# F72: the library gives None for a user TikTok did not send.
+		r = f.run_session(f.follow(None), f.share(None), f.repost(None), f.follow(None))
+		self.assertEqual(logged(r, "followers.txt"), ["someone", "someone"])
+		self.assertEqual(logged(r, "shares.txt"), ["someone shared the live", "someone reposted the live"])
+		self.assertEqual(r.stats["total_followers"], 2)
+		self.assertEqual(r.stats["total_shares"], 2)
+
+	def test_a_follower_without_a_name_has_their_handle(self):
+		nameless = f.user("", "nameless.tt")
+		r = f.run_session(f.follow(nameless), f.share(nameless))
+		self.assertEqual(logged(r, "followers.txt"), ["nameless.tt"])
+		self.assertEqual(logged(r, "shares.txt"), ["nameless.tt shared the live"])
+
 	def test_visitors_are_counted_once_each(self):
 		r = f.run_session(f.join(alice), f.join(alice), f.join(bob))
 		self.assertEqual(logged(r, "visitors.txt"), ["Alice", "Bob"])

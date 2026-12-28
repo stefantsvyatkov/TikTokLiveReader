@@ -5,6 +5,7 @@ kept in memory too, and a file that is not as written is written again from it
 
 import datetime
 import os
+import re
 import threading
 import time
 from pathlib import Path
@@ -38,6 +39,8 @@ SESSION_FILES = (
 	VISITORS,
 )
 BACKUPS_DIR_NAME = "Backups"
+# An entry is one line of its file (F9).
+LINE_BREAKS = re.compile(r"[\r\n\u2028\u2029]+")
 _INVALID_NAME_CHARS = '<>:"/\\|?*'
 
 folder = settings.DEFAULT_LOG_DIR

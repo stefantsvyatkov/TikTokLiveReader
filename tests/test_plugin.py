@@ -269,6 +269,15 @@ class Navigation(PluginTest):
 		p.script_nextItem(None)
 		self.assertEqual(support.spoken[-1], "Viewers: 0")
 
+	def test_a_place_past_the_end_goes_to_the_last_line(self):
+		# F76: a file kept from before, then shortened, or a top list a viewer left.
+		for script in (self.plugin.script_nextItem, self.plugin.script_prevItem):
+			self.plugin.index = 10
+			script(None)
+			self.assertSaid(r"^Alice: three  .* \(3 of 3\)$")
+		self.plugin.script_prevItem(None)
+		self.assertSaid(r"\(2 of 3\)$")
+
 	def test_each_file_keeps_its_own_position(self):
 		p = self.plugin
 		p.script_nextItem(None)
@@ -825,12 +834,100 @@ class DialogOpenMeanwhile(PluginTest):
 		self.assertTrue(plugin.active)
 		self.assertIsNotNone(plugin.speech_manager._stopped)
 
+	def test_cancel_brings_the_volume_back(self):
+		# F79: the slider changes it at once.
+		plugin, _log_dir = make_plugin(sounds={"volume": 40})
+		played = announcer.sound_manager
+		self.close_with(plugin, "cancel", lambda: played.set_volume(90))
+		self.assertEqual(played.volume, 40)
+		self.close_with(plugin, "ok", lambda: played.set_volume(90), volume=90)
+		self.assertEqual(played.volume, 90)
+
 	def test_a_closed_plugin_opens_no_dialog(self):
 		plugin, _log_dir = make_plugin()
 		plugin.terminate()
 		opened = []
 		self.close_with(plugin, "cancel", lambda: opened.append(True))
 		self.assertEqual(opened, [])
+
+
+class LearningTheSounds(unittest.TestCase):
+	class Button:
+		"""A wx control: false once destroyed, when calling it raises."""
+
+		def __init__(self):
+			self.label, self.there = "", True
+
+		def __bool__(self):
+			return self.there
+
+		def SetLabel(self, label):
+			if not self.there:
+				raise RuntimeError("wrapped C/C++ object of type Button has been deleted")
+			self.label = label
+
+	def dialog(self, volume):
+		dialog = object.__new__(G.dialogs.SettingsDialog)
+		dialog.learn = self.Button()
+		dialog.volume = types.SimpleNamespace(GetValue=lambda: volume)
+		dialog._learning_thread = None
+		dialog._stop_learning = threading.Event()
+		self.addCleanup(announcer.sound_manager.set_volume, announcer.sound_manager.volume)
+		return dialog
+
+	def learn_until_stopped(self, dialog, meanwhile=lambda: None):
+		"""Learn, with ``meanwhile`` done before the first name; what its thread raised."""
+		raised = []
+		with (
+			mock.patch.object(announcer.sound_manager, "play"),
+			mock.patch.object(threading, "excepthook", raised.append),
+		):
+			dialog._on_learn(None)
+			self.assertEqual(dialog.learn.label, "St&op")
+			meanwhile()
+			dialog.stop_learning()
+			dialog._learning_thread.join(5)
+		return raised
+
+	def test_the_button_says_learn_again(self):
+		dialog = self.dialog(50)
+		self.assertEqual(self.learn_until_stopped(dialog), [])
+		self.assertEqual(dialog.learn.label, "L&earn sounds")
+
+	def test_closing_the_dialog_meanwhile_is_no_error(self):
+		# F78
+		dialog = self.dialog(50)
+		self.assertEqual(self.learn_until_stopped(dialog, lambda: setattr(dialog.learn, "there", False)), [])
+
+	def test_the_volume_moved_meanwhile_stays(self):
+		dialog = self.dialog(50)
+		moved = []
+
+		def move():
+			moved.append(announcer.sound_manager.volume)
+			announcer.sound_manager.set_volume(80)
+			# Past the pause before the first name.
+			self.assertTrue(f.wait_until(lambda: "Comment" in support.spoken, 5))
+
+		support.spoken.clear()
+		self.learn_until_stopped(dialog, move)
+		self.assertEqual(moved, [50])
+		self.assertEqual(announcer.sound_manager.volume, 80)
+
+
+class StatsThread(unittest.TestCase):
+	def test_one_that_fails_stops_neither_the_others_nor_itself(self):
+		# F73
+		run = mock.Mock()
+		run.stopped.is_set.side_effect = [False] * 11 + [True]
+		run.stopped.wait.return_value = False
+		with (
+			mock.patch.object(f.pipeline, "write_top_files", side_effect=ValueError("odd")) as top,
+			mock.patch.object(f.pipeline, "update_stats_file") as stats,
+			mock.patch.object(f.pipeline, "flush_stats_file") as flush,
+		):
+			f.addon_session._write_files_regularly(run)
+		self.assertEqual((top.call_count, stats.call_count, flush.call_count), (2, 1, 11))
 
 
 class FoldersAndFilesOutOfReach(PluginTest):

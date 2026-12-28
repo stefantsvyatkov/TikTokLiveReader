@@ -530,6 +530,29 @@ wish, and fixed the same day:
 - F71 Switching on again during the puzzle's alarm stopped the rings to come, not
   the one under way (up to 8 s).
 
+Fable's smaller findings, fixed the same day:
+
+- F72 A follow or share without a user was an error in the log and was not written:
+  the library gives None for a user TikTok did not send. It is "someone"'s now, as a
+  gift's is, each counted; a user without a name has their handle, as in comments.
+- F73 An unexpected error (anything but a file out of reach) ended the thread that
+  writes the stats and the top lists for the rest of the session. It is logged, and
+  the next writing comes as usual.
+- F74 A name with a line break in an imported (or edited) viewers file split the
+  lines of the text files. The names read from a file are of one line now.
+- F75 The handle was put in the profile's link as it came. It is quoted now, so
+  that it stays a part of the address.
+- F76 With the place where navigation stopped past the end of the file, the arrows
+  said "No entries" until Home or End. It happens to a file shortened since, and in a
+  live to the top lists, when a viewer in them is ignored. They go to the last line.
+- F77 Each key pressed in NVDA was looked up a second time for the viewer menu
+  (`scriptHandler.findScript`), also with the add-on off. Only while on now.
+- F78 Closing the settings while Learn sounds ran left an error in the log: its
+  thread named the button of a dialog that was gone. Moving the volume slider in the
+  two seconds before the first sound had no effect; it has.
+- F79 The volume slider changes the volume at once, to be heard, and Cancel left it
+  so until the settings were read again. Cancel brings it back.
+
 Navigation no longer waits while a slow folder holds a writer at its file, but
 making, clearing and archiving the files is still done by the main thread. Not
 taken: two viewers with one name whose lines are the same to the second share

@@ -475,6 +475,20 @@ def scenario_settings(run):
 	discarded = "play_sounds = false" in settings_file(run)
 	run.check("Cancel discards play sounds", discarded, "" if discarded else settings_file(run))
 
+	# Closed while it learns: an error in the log until F78, which finish() looks for.
+	open_dialog(run, "dialog closed while learning")
+	for _page in range(3):
+		press("control+tab")
+		time.sleep(0.5)
+	run.press_and_hear("space", r"^checked$", "play sounds checked again")
+	tab_to(run, r"^Learn sounds button", "learn sounds button again")
+	run.mark = len(run.log.speech())
+	press("space")
+	run.hear(r"^Comment$", "learning started again", timeout=8)
+	press("escape")
+	time.sleep(4)
+	run.check("closing the dialog ends learning", "Fan club member" not in run.since_mark(), "")
+
 	run.press_and_hear("nvda+control+shift+t", r"^TikTok Live Reader On$", "switching on")
 	run.hear(r"^Connected to user: host$", "connected")
 	time.sleep(2)

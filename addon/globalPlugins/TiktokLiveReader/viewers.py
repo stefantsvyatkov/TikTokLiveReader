@@ -10,6 +10,7 @@ session ends. A viewer renamed is named so in the lines already written as well.
 import json
 import shutil
 import threading
+import urllib.parse
 from dataclasses import dataclass
 
 from logHandler import log
@@ -33,7 +34,7 @@ class Viewer:
 
 	@property
 	def profile_link(self):
-		return PROFILE + self.handle if self.handle else ""
+		return PROFILE + urllib.parse.quote(self.handle, safe="") if self.handle else ""
 
 	def label(self):
 		return f"{self.name} (@{self.handle})" if self.handle and self.handle != self.name else self.name
@@ -78,12 +79,13 @@ def key_of(person):
 
 
 def entries(found, *fields):
-	"""The people in a part of a file (key -> entry), each with ``fields`` as text.
-	What is no such entry is left out: the file may be damaged or edited by hand."""
+	"""The people in a part of a file (key -> entry), each with ``fields`` as text of
+	one line. What is no such entry is left out: the file may be damaged or edited
+	by hand."""
 	if not isinstance(found, dict):
 		return {}
 	return {
-		str(key): {field: _text(entry.get(field)) for field in fields}
+		str(key): {field: store.LINE_BREAKS.sub(" ", _text(entry.get(field))) for field in fields}
 		for key, entry in found.items()
 		if isinstance(entry, dict)
 	}
@@ -92,6 +94,9 @@ def entries(found, *fields):
 def named(found):
 	"""The names the host gave in a part of a file, as ``names`` gives them."""
 	people = entries(found, "custom", "name", "handle")
+	for entry in people.values():
+		# As the dialog asking for a new name gives it.
+		entry["custom"] = " ".join(entry["custom"].split())
 	return {key: entry for key, entry in people.items() if entry["custom"]}
 
 

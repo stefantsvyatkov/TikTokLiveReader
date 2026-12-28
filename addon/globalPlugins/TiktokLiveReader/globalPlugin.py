@@ -484,6 +484,8 @@ class GlobalPlugin(NVDA_GlobalPlugin):
 					if self.settings.auto_speak_enabled:
 						self.speech_manager.start()
 		else:
+			# The slider changes it at once, to be heard while choosing.
+			announcer.sound_manager.set_volume(self.settings.volume)
 			if was_active and self.settings.auto_speak_enabled:
 				self.speech_manager.start()
 
@@ -658,10 +660,8 @@ class GlobalPlugin(NVDA_GlobalPlugin):
 		if not items:
 			self._report_no_items()
 			return
-		if self.index == -1:
-			self.index = 0
-		elif self.index < len(items) - 1:
-			self.index += 1
+		# At most the last: the file may be shorter than when navigation stopped in it.
+		self.index = min(self.index + 1, len(items) - 1)
 		self._persist_index()
 		self._speak_current(items)
 
@@ -673,10 +673,7 @@ class GlobalPlugin(NVDA_GlobalPlugin):
 		if not items:
 			self._report_no_items()
 			return
-		if self.index == -1:
-			self.index = 0
-		elif self.index > 0:
-			self.index -= 1
+		self.index = min(max(self.index - 1, 0), len(items) - 1)
 		self._persist_index()
 		self._speak_current(items)
 
@@ -810,8 +807,9 @@ class GlobalPlugin(NVDA_GlobalPlugin):
 	def _note_gesture(self, gesture):
 		"""Whether the viewer menu's keys open it: after the navigation's. Shift,
 		Control and Alt pressed alone come as gestures of their own (Shift pauses
-		speech) and change nothing: Shift+F10 starts with one."""
-		if not (self._viewerMenuBusy or getattr(gesture, "isModifier", False)):
+		speech) and change nothing: Shift+F10 starts with one. While off there is no
+		navigation, and NVDA's keys are not looked up a second time for it."""
+		if self.active and not (self._viewerMenuBusy or getattr(gesture, "isModifier", False)):
 			found = scriptHandler.findScript(gesture)
 			name = getattr(found, "__name__", "")[len("script_") :]
 			if getattr(found, "__self__", None) is not self:

@@ -585,6 +585,17 @@ class TheMenu(PluginTest):
 		self.plugin._viewerMenuBusy = False
 		self.assertEqual(len(self.menu()), 4)
 
+	def test_while_off_no_key_is_looked_up(self):
+		# F77: NVDA looks each up itself.
+		looked_up = []
+		with mock.patch.object(G.scriptHandler, "findScript", looked_up.append):
+			self.assertTrue(self.plugin._note_gesture(Gesture()))
+			self.assertEqual(looked_up, [])
+			self.on_line(f.comment(alice, "hi"))
+		with mock.patch.object(G.scriptHandler, "findScript", looked_up.append):
+			self.plugin._note_gesture(Gesture())
+		self.assertEqual(len(looked_up), 1)
+
 	def test_the_decider_goes_when_nvda_closes(self):
 		self.assertIn(self.plugin._note_gesture, support.deciders)
 		self.plugin.terminate()
@@ -677,6 +688,13 @@ class TheMenu(PluginTest):
 		self.menu()["&Copy profile link"]()
 		self.assertEqual(support.clipboard, ["https://www.tiktok.com/@alice.tt"])
 		self.assertEqual(support.spoken, [])
+
+	def test_a_handle_is_only_a_part_of_the_link(self):
+		# F75: it may come from an imported file.
+		self.assertEqual(
+			viewers.Viewer("1", "X", "a b/?c=1#d&").profile_link,
+			"https://www.tiktok.com/@a%20b%2F%3Fc%3D1%23d%26",
+		)
 
 	def test_opening_the_profile(self):
 		self.on_line(f.comment(alice, "hi"))

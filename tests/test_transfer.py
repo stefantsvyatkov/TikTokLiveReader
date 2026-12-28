@@ -67,6 +67,18 @@ class Transfer(unittest.TestCase):
 		self.write_json({"format": transfer.FORMAT, "settings": {}, "names": names})
 		self.assertEqual(transfer.read(self.path)[1], NAMES)
 
+	def test_a_name_of_more_lines_becomes_one(self):
+		# F74: each entry of the text files is one line.
+		names = {
+			"101": {"custom": "Бени\r\n от  София\u2028", "name": "Бени\nБена", "handle": "beni.k"},
+			"303": {"custom": "\n", "name": "X", "handle": "x"},
+		}
+		ignored = {"202": {"name": "Spam\nSpam", "handle": "spam.tt"}}
+		self.write_json({"format": transfer.FORMAT, "settings": {}, "names": names, "ignored": ignored})
+		_chosen, names, ignored = transfer.read(self.path)
+		self.assertEqual(names, {"101": {"custom": "Бени от София", "name": "Бени Бена", "handle": "beni.k"}})
+		self.assertEqual(ignored, {"202": {"name": "Spam Spam", "handle": "spam.tt"}})
+
 	def test_a_file_of_no_settings_is_refused(self):
 		for text in ("{not json", json.dumps([1, 2]), json.dumps({"settings": {}}), ""):
 			self.path.write_text(text, encoding="utf-8")

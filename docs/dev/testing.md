@@ -180,6 +180,12 @@ MB after). One step failed, in `viewers` on 2026.1.1: Explorer took 3.7 s to ope
 its own menu, and the driver looked after 2 s; it now waits up to 10 s. On
 2026-12-28 after F67-F71: 1020 steps in thirteen scenarios, all passed (52 minutes),
 stress the same (22 of 22, median 0.13 s, 139-165 MB before and 227-235 MB after).
+The same day after F72-F99 (da51a69): 1074 steps in the thirteen scenarios, all passed
+(53 minutes), stress the same (22 of 22, median 0.13 s, 153-165 MB before and 234-242 MB
+after). New in them: `settings` closes the dialog while Learn sounds speaks (F78), and
+`viewers` imports a recordings folder on a network, which must not reach the INI (F93).
+On the code before F72 (2026.3) `settings` failed with the error of a deleted button in
+NVDA's log; the import step was not run there, its unit test fails on it.
 
 ### Other add-ons
 
@@ -250,7 +256,11 @@ release, so the sandbox needs its network; certifi's authorities, as a fresh
 Windows lacks GitHub's issuer) behind the progress dialog, says "Recording
 started", and after "Recording stopped" leaves one MP4 in the run's
 `recordings` folder (copied into its results). `recording-installed` puts
-FFmpeg in place first, so no dialog is shown.
+FFmpeg in place first, so no dialog is shown; since 2026-12-28 it also loses the live
+while recording (`replay_client.py`'s control value "lost": the connection drops and
+new ones are refused until it changes) and expects "Attempting to connect..." once,
+the live found again after more than 9 s and one recording going on through it (F90). Before F90
+the add-on gave up ("Connection unsuccessful.", "Recording stopped").
 
 Every run fails when NVDA leaves a crash dump: a crashed NVDA restarts and
 writes its log anew, so the driver's log check cannot see it (F39); the agent

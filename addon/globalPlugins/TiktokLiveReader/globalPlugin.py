@@ -110,12 +110,16 @@ class GlobalPlugin(NVDA_GlobalPlugin):
 		self._connected = False
 		self._recordingWanted = False
 		self._recordingAttempt = None
+		# The live whose recording the user stopped: it does not start again by itself.
+		self._recordingStoppedIn = None
 		self._closed = threading.Event()
 		self._viewerMenuOpening = False
 		# The last key was one of the navigation's, or went to the viewer menu and
 		# its dialogs (``_viewerMenuBusy``).
 		self._onLine = False
 		self._viewerMenuBusy = False
+		# The file and place of the line said last, and its viewer.
+		self._said = None
 		inputCore.decide_executeGesture.register(self._note_gesture)
 
 		store.set_folder(self.settings.text_files_destination)
@@ -124,9 +128,6 @@ class GlobalPlugin(NVDA_GlobalPlugin):
 		if not self.settings.clear_on_start:
 			self._load_positions_json()
 			self.index = self.filePositions.get(self.currentFileIndex, -1)
-
-		if self.settings.auto_speak_enabled:
-			self.speech_manager.start()
 
 	def _apply_settings(self, new):
 		self.settings = new
@@ -189,6 +190,7 @@ class GlobalPlugin(NVDA_GlobalPlugin):
 
 	def _speak_current(self, items):
 		if 0 <= self.index < len(items):
+			self._said = self.currentFileIndex, self.index, viewers.for_line(items[self.index])
 			if FILES[self.currentFileIndex][1] == "stats.txt":
 				ui.message(items[self.index])
 			else:
@@ -209,7 +211,8 @@ class GlobalPlugin(NVDA_GlobalPlugin):
 			# Translators: Announced when successfully connected to a TikTok live. {username} is the streamer's name.
 			ui.message(_("Connected to user: {username}").format(username=self.settings.username))
 			self._connected = True
-			if self._recordingWanted or self.settings.record_on_connect:
+			automatic = self.settings.record_on_connect and self._recordingStoppedIn != pipeline.counted_room
+			if self._recordingWanted or automatic:
 				self._recordingWanted = True
 				self._start_recording()
 
@@ -491,17 +494,20 @@ class GlobalPlugin(NVDA_GlobalPlugin):
 
 	@script(description=_("Start or stop recording the live"))
 	def script_toggleRecording(self, gesture):
+		# Also while connecting again: the recording goes on meanwhile.
+		if self.active and (self._recordingWanted or self.recording.active):
+			self._recordingStoppedIn = pipeline.counted_room
+			self._stop_recording()
+			return
 		if not (self.active and self._connected):
 			# Translators: Announced when recording is asked for while the add-on is not connected to a live.
 			ui.message(_("Not connected to a live"))
-			return
-		if self._recordingWanted or self.recording.active:
-			self._stop_recording()
 			return
 		self._with_ffmpeg(self._begin_recording)
 
 	def _begin_recording(self):
 		if self.active and self._connected and not self.recording.active:
+			self._recordingStoppedIn = None
 			self._recordingWanted = True
 			self._start_recording()
 
@@ -751,9 +757,10 @@ class GlobalPlugin(NVDA_GlobalPlugin):
 
 		self._cleanup_temp_files(hard_reset=True)
 		announcer.sound_manager.clear()
-		pipeline.reset_accumulators()
+		pipeline.reset_accumulators(same_live=True)
 		store.clear_all()
 		viewers.forget_lines()
+		self._said = None
 		positions.reset()
 
 		ui.message(_("All files cleared."))
@@ -777,12 +784,19 @@ class GlobalPlugin(NVDA_GlobalPlugin):
 		if not items:
 			self._report_no_items()
 			return
-		viewer = viewers.for_line(items[self.index]) if 0 <= self.index < len(items) else None
+		viewer = self._viewer_here(items)
 		if viewer is None:
 			# Translators: Announced when the viewer menu is asked for on a line about no viewer the add-on knows.
 			ui.message(_("No viewer found for this line"))
 			return
 		wx.CallAfter(self._show_viewer_menu, viewer)
+
+	def _viewer_here(self, items):
+		"""The viewer of the line said last: a top list may have another in that place
+		by now (F84). Of the line navigation is on when none was said there."""
+		if self._said and self._said[:2] == (self.currentFileIndex, self.index) and self._said[2]:
+			return self._said[2]
+		return viewers.for_line(items[self.index]) if 0 <= self.index < len(items) else None
 
 	def _viewer_menu(self, viewer):
 		"""The viewer menu's items: (label, action)."""

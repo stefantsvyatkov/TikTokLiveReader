@@ -52,9 +52,9 @@ def said(text):
 
 
 class PluginTest(unittest.TestCase):
-	def start(self, plugin, *frames, lines=None, end="hold", room=1):
+	def start(self, plugin, *frames, lines=None, end="hold", room=1, **losing):
 		"""Switch on with a held replay; wait until connected and ``lines`` comments are logged."""
-		self.replay = f.replaying(*frames, end=end, room=room)
+		self.replay = f.replaying(*frames, end=end, room=room, **losing)
 		self.replay.__enter__()
 		self.addCleanup(self.stop, plugin)
 		plugin.script_toggleActive(None)
@@ -66,6 +66,12 @@ class PluginTest(unittest.TestCase):
 		if plugin.active:
 			plugin.script_toggleActive(None)
 		self.replay.__exit__(None, None, None)
+
+	def shorten_pauses(self, seconds=0.05):
+		"""The pauses between the tries to connect."""
+		for name in ("RETRY_PAUSE", "LATER_PAUSE"):
+			self.addCleanup(setattr, f.addon_session, name, getattr(f.addon_session, name))
+			setattr(f.addon_session, name, seconds)
 
 	def read(self, plugin, name):
 		path = store.path(name)
@@ -206,6 +212,35 @@ class SwitchingOnAndOff(PluginTest):
 		self.assertTrue(f.wait_until(lambda: f.pipeline.viewer_count == 37))
 		plugin.script_reportViewers(None)
 		self.assertEqual(support.spoken[-1], "37 viewers")
+
+
+class LosingTheConnection(PluginTest):
+	"""F90: 3 tries were over in some 6 s, and the add-on went off in the middle of a live."""
+
+	def test_a_live_lost_is_tried_for_longer_and_said_once(self):
+		self.shorten_pauses()
+		plugin, _log_dir = make_plugin(behavior={"retry_count": 2})
+		self.start(plugin, f.comment(alice, "x"), end="drop", failures=3, keep_trying=60)
+		again = f.wait_until(lambda: support.spoken.count("Connected to user: host") == 2, 40)
+		self.assertTrue(again, support.spoken)
+		self.assertEqual(support.spoken.count("Attempting to connect..."), 1)
+		self.assertTrue(plugin.active)
+
+	def test_not_for_ever(self):
+		self.shorten_pauses()
+		plugin, log_dir = make_plugin(behavior={"retry_count": 2, "backup_sessions": True})
+		self.start(plugin, f.comment(alice, "x"), end="drop", failures=1000, keep_trying=0.5)
+		self.assertTrue(f.wait_until(said("Connection unsuccessful.")), support.spoken)
+		self.assertFalse(plugin.active)
+		self.assertTrue(f.wait_until(lambda: (log_dir / "Backups").is_dir()))
+
+	def test_the_first_connection_is_tried_as_the_settings_say(self):
+		self.shorten_pauses()
+		plugin, _log_dir = make_plugin(behavior={"retry_count": 3})
+		with f.replaying(end="refused", keep_trying=10):
+			plugin.script_toggleActive(None)
+			self.assertTrue(f.wait_until(said("Connection unsuccessful.")), support.spoken)
+		self.assertEqual(support.spoken.count("Attempting to connect..."), 2)
 
 
 class Navigation(PluginTest):
@@ -381,11 +416,21 @@ class Clearing(PluginTest):
 		self.assertEqual(len(self.read(self.plugin, "comments.txt")), 1)
 
 	def test_yes_clears_every_file(self):
+		# The stats written once: the next time is 30 s later.
+		self.assertTrue(f.wait_until(lambda: "Comments: 1" in self.read(self.plugin, "stats.txt")))
 		self.plugin.script_clearTextFiles(None)
 		support.dialogs[0].press("yes")
 		self.assertEqual(support.spoken[-1], "All files cleared.")
 		for path in store.session_files():
 			self.assertEqual(path.read_text(encoding="utf-8"), "", path.name)
+
+	def test_the_duration_goes_on(self):
+		# F83: it stayed 0:00 until the next connection.
+		f.pipeline.connected_at -= 3700
+		self.plugin.script_clearTextFiles(None)
+		support.dialogs[0].press("yes")
+		self.assertEqual(f.pipeline.total_comments, 0)
+		self.assertEqual(f.pipeline._duration(), "1:01")
 
 
 class ClearingDuringLikes(PluginTest):
@@ -585,6 +630,28 @@ class Archiving(PluginTest):
 		time.sleep(0.2)
 		self.assertEqual(self.archives(log_dir), [])
 
+	def test_nor_does_it_touch_the_files_kept_of_that_one(self):
+		# F82: the duration in stats.txt went on, or came to be nought after a restart of NVDA.
+		plugin, log_dir = make_plugin(behavior={"retry_count": 1, "clear_on_start": False})
+		self.start(plugin, f.gift(alice, "Rose", 5, 2), room=82)
+		self.assertTrue(f.wait_until(lambda: f.pipeline.total_diamonds == 10))
+		plugin.script_toggleActive(None)
+		self.replay.__exit__(None, None, None)
+		f.pipeline.connected_at -= 3600
+		names = ("stats.txt", "top gifters.txt")
+		before = [self.read(plugin, name) for name in names]
+		self.assertIn("Diamonds: 10", before[0])
+		for restarted in (False, True):
+			with self.subTest(restarted=restarted):
+				if restarted:
+					f.pipeline.reset_accumulators()
+				support.spoken.clear()
+				with f.replaying(end="refused"):
+					plugin.script_toggleActive(None)
+					self.assertTrue(f.wait_until(said("Connection unsuccessful.")))
+				time.sleep(0.2)
+				self.assertEqual([self.read(plugin, name) for name in names], before)
+
 	def test_closing_nvda_archives_an_active_session(self):
 		plugin, log_dir = make_plugin(behavior={"backup_sessions": True})
 		self.start(plugin, f.comment(alice, "x"), lines=1)
@@ -701,6 +768,34 @@ class Recording(PluginTest):
 		self.assertTrue(plugin.recording.active)
 		plugin.script_toggleActive(None)
 		self.finished_recording()
+
+	def test_stopped_by_the_user_it_stays_so_until_the_next_live(self):
+		# F91: with recording on connecting, a reconnection started it again.
+		self.shorten_pauses(0.1)
+		plugin = self.plugin(auto_start=True)
+		self.start(plugin, 1.5, end="drop", room=91)
+		self.assertTrue(f.wait_until(said("Recording started")), support.spoken)
+		plugin.script_toggleRecording(None)
+		self.assertTrue(f.wait_until(lambda: support.spoken.count("Connected to user: host") == 2))
+		time.sleep(0.5)
+		self.assertEqual(support.spoken.count("Recording started"), 1)
+		plugin.script_toggleRecording(None)
+		self.assertTrue(f.wait_until(lambda: support.spoken.count("Recording started") == 2))
+		plugin.script_toggleRecording(None)
+		self.stop(plugin)
+		self.start(plugin, room=92)
+		self.assertTrue(f.wait_until(lambda: support.spoken.count("Recording started") == 3))
+
+	def test_it_can_be_stopped_while_connecting_again(self):
+		self.shorten_pauses(0.1)
+		plugin = self.plugin(auto_start=True)
+		self.start(plugin, 1.0, end="drop", failures=1000, keep_trying=30)
+		self.assertTrue(f.wait_until(said("Recording started")), support.spoken)
+		self.assertTrue(f.wait_until(said("Attempting to connect...")), support.spoken)
+		plugin.script_toggleRecording(None)
+		self.assertEqual(support.spoken[-1], "Recording stopped")
+		plugin.script_toggleRecording(None)
+		self.assertEqual(support.spoken[-1], "Not connected to a live")
 
 	def test_a_recording_that_cannot_go_on_is_said(self):
 		# F45: FFmpeg ended by itself and TikTok ended the room before it could be started again.
@@ -929,6 +1024,30 @@ class StatsThread(unittest.TestCase):
 			f.addon_session._write_files_regularly(run)
 		self.assertEqual((top.call_count, stats.call_count, flush.call_count), (2, 1, 11))
 
+	def test_a_top_list_out_of_reach_does_not_stop_the_other(self):
+		written = []
+
+		def write(name, text):
+			if name == store.TOP_GIFTERS:
+				raise PermissionError("busy")
+			written.append((name, text))
+
+		f.run_session(f.gift(alice, "Rose", 5, 2), f.like(bob, 3, 3))
+		with mock.patch.object(store, "write", write):
+			f.pipeline.write_top_files()
+		self.assertEqual(written, [("top likes.txt", "Bob: 3\n")])
+
+	def test_a_file_that_holds_the_same_is_not_written_again(self):
+		# F88: pCloud uploads each writing.
+		f.run_session(f.gift(alice, "Rose", 5, 2))
+		path = store.path("top gifters.txt")
+		with mock.patch.object(store, "_put") as put:
+			f.pipeline.write_top_files()
+			put.assert_not_called()
+		path.write_text("", encoding="utf-8")
+		f.pipeline.write_top_files()
+		self.assertEqual(path.read_text(encoding="utf-8"), "Alice: 10 diamonds\n")
+
 
 class FoldersAndFilesOutOfReach(PluginTest):
 	def test_what_cannot_be_put_aside_is_not_cleared(self):
@@ -1047,6 +1166,57 @@ class SecureScreens(unittest.TestCase):
 		self.assertIs(loaded, real)
 
 
+class ComingFrom18(PluginTest):
+	"""The settings, positions and text files 1.8 left, with 2.0's first start."""
+
+	EVENTS = (
+		"comments = true\nfollowers = true\ngifts = false\nlikes = false\nrequests = true\nshares = true\n"
+	)
+
+	def setUp(self):
+		_plugin, self.log_dir = make_plugin()
+		settings.CONFIG_PATH.write_text(
+			f"[main]\nusername = host\ntext_files_destination = {self.log_dir}\n\n"
+			f"[events]\n{self.EVENTS}visitors = true\n\n"
+			f"[auto_speak]\n{self.EVENTS}visitors = false\nenabled = true\n\n"
+			f"[sound_events]\n{self.EVENTS}visitors = true\n\n"
+			"[behavior]\nclear_on_start = false\nclean_usernames = false\nretry_count = 7\n"
+			"backup_sessions = true\n\n[sounds]\nplay_sounds = true\nvolume = 35\n\n",
+			encoding="utf-8",
+		)
+		keys = ("comments", "events", "followers", "gifts", "likes", "requests", "shares", "visitors")
+		places = {"version": 1, "files": {key: {"line": 1 if key == "comments" else -1} for key in keys}}
+		settings.POSITIONS_PATH.write_text(json.dumps(places), encoding="utf-8")
+		self.kept = ["Alice: one  10:00:00", "Bob: two  10:00:01", "Bob: three  10:00:02"]
+		self.log_dir.mkdir(parents=True, exist_ok=True)
+		(self.log_dir / "comments.txt").write_text("\n".join(self.kept) + "\n", encoding="utf-8")
+
+	def test_the_settings_stay_and_the_new_ones_have_their_defaults(self):
+		loaded = G.GlobalPlugin().settings
+		self.assertEqual((loaded.username, loaded.text_files_destination), ("host", str(self.log_dir)))
+		self.assertEqual((loaded.clear_on_start, loaded.clean_usernames), (False, False))
+		self.assertEqual((loaded.retry_count, loaded.backup_sessions), (7, True))
+		self.assertEqual((loaded.play_sounds, loaded.volume, loaded.auto_speak_enabled), (True, 35, True))
+		old = {"comments", "followers", "requests", "shares"}
+		for chosen, more in (
+			(loaded.events, {"visitors"}),
+			(loaded.auto_speak, set()),
+			(loaded.sounds, {"visitors"}),
+		):
+			self.assertEqual({key for key, on in chosen.items() if on}, old | more | {"fan_club"})
+		self.assertFalse(loaded.record_on_connect)
+		self.assertEqual(G.GlobalPlugin().settings, loaded)
+
+	def test_navigation_goes_on_in_the_kept_files(self):
+		plugin = G.GlobalPlugin()
+		self.start(plugin, f.comment(alice, "new"), lines=4)
+		support.spoken.clear()
+		plugin.script_nextItem(None)
+		self.assertEqual(support.spoken[-1], "Bob: three  10:00:02 (3 of 4)")
+		self.assertEqual(self.read(plugin, "comments.txt")[:3], self.kept)
+		self.stop(plugin)
+
+
 class SettingsFile(unittest.TestCase):
 	def test_a_percent_sign_in_a_folder_is_kept(self):
 		plugin, log_dir = make_plugin()
@@ -1074,6 +1244,21 @@ class SettingsFile(unittest.TestCase):
 			self.assertEqual((loaded.retry_count, loaded.volume, loaded.auto_speak_enabled), (3, 70, False))
 			self.assertEqual((loaded.auto_speak["gifts"], loaded.play_sounds), (False, True))
 		self.assertEqual(settings.read_config_file()["behavior"]["retry_count"], "3")
+
+	def test_a_file_that_cannot_be_read_is_kept_aside_before_it_is_written_over(self):
+		# F87
+		make_plugin(main={"username": "someone"})
+		aside = settings.CONFIG_PATH.with_name("tiktokLiveReader.damaged.ini")
+		self.addCleanup(aside.unlink, missing_ok=True)
+		damaged = "username = someone\n" + settings.CONFIG_PATH.read_text(encoding="utf-8")
+		settings.CONFIG_PATH.write_text(damaged, encoding="utf-8")
+		plugin = G.GlobalPlugin()
+		self.assertEqual(plugin.settings.username, "")
+		self.assertFalse(aside.exists())
+		for name in ("first", "second"):
+			plugin._apply_settings(dataclasses.replace(plugin.settings, username=name))
+		self.assertEqual(aside.read_text(encoding="utf-8"), damaged)
+		self.assertEqual(settings.load().username, "second")
 
 	def test_a_full_disk_leaves_the_file_as_it_was(self):
 		make_plugin(main={"username": "someone"})

@@ -132,6 +132,13 @@ class FollowsSharesVisitors(unittest.TestCase):
 		self.assertEqual(logged(r, "followers.txt"), ["nameless.tt"])
 		self.assertEqual(logged(r, "shares.txt"), ["nameless.tt shared the live"])
 
+	def test_nor_is_a_gift_or_a_visitor_nameless(self):
+		nameless = f.user("", "nameless.tt")
+		r = f.run_session(f.gift(nameless, "Rose", 5, 1), f.join(nameless))
+		self.assertEqual(logged(r, "gifts.txt"), ["nameless.tt: 1 Rose"])
+		self.assertEqual(logged(r, "visitors.txt"), ["nameless.tt"])
+		self.assertEqual(r.files["top gifters.txt"], ["nameless.tt: 5 diamonds"])
+
 	def test_visitors_are_counted_once_each(self):
 		r = f.run_session(f.join(alice), f.join(alice), f.join(bob))
 		self.assertEqual(logged(r, "visitors.txt"), ["Alice", "Bob"])

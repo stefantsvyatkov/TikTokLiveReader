@@ -3,6 +3,7 @@ and importing them on another computer (the settings dialog's General page)."""
 
 import configparser
 import json
+import re
 from pathlib import Path
 
 from . import settings, viewers
@@ -28,6 +29,14 @@ def write(path, chosen, names, ignored):
 		"ignored": ignored,
 	}
 	Path(path).write_text(json.dumps(data, ensure_ascii=False, indent="\t"), encoding="utf-8")
+
+
+def is_here(folder):
+	"""Whether this computer has the folder a file names, on a drive with a letter.
+	One on a network is not looked for: NVDA would wait for it, and Windows would sign
+	in to the server of whoever made the file (F93)."""
+	path = Path(folder)
+	return re.fullmatch("[A-Za-z]:", path.drive) is not None and path.is_dir()
 
 
 def read(path):

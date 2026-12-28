@@ -109,6 +109,7 @@ def center_menu_when_shown(center, tries=50):
 _kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
 _user32.AttachThreadInput.argtypes = [wintypes.DWORD, wintypes.DWORD, wintypes.BOOL]
 _user32.SetForegroundWindow.argtypes = [wintypes.HWND]
+_user32.IsHungAppWindow.argtypes = [wintypes.HWND]
 
 
 def bring_to_front(hwnd):
@@ -116,13 +117,18 @@ def bring_to_front(hwnd):
 	foreground after input of its own, and a key NVDA keeps for itself (Applications)
 	is none: NVDA without UIAccess opened a menu behind the browser, which kept the
 	keyboard (docs/dev/findings.md, F48). Joined to the input of the window in the
-	foreground, it may."""
+	foreground, it may; not to one that does not answer, which NVDA would wait for."""
 	foreground = _user32.GetForegroundWindow()
 	if not foreground or foreground == hwnd:
 		return
 	theirs = _user32.GetWindowThreadProcessId(foreground, None)
 	ours = _kernel32.GetCurrentThreadId()
-	joined = bool(theirs) and theirs != ours and _user32.AttachThreadInput(ours, theirs, True)
+	joined = (
+		bool(theirs)
+		and theirs != ours
+		and not _user32.IsHungAppWindow(foreground)
+		and _user32.AttachThreadInput(ours, theirs, True)
+	)
 	try:
 		_user32.SetForegroundWindow(hwnd)
 	finally:

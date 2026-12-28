@@ -12,12 +12,17 @@ from . import support
 from .test_plugin import Gesture, PluginTest, make_plugin
 
 viewers = support.load("viewers")
+events = support.load("events")
 G = support.load("globalPlugin")
 alice, bob = f.user("Alice", "alice.tt"), f.user("Bob", "bob.tt")
 dave = f.user("Dave", "dave.tt")
 # Another viewer named as Alice is.
 other_alice = f.user("Alice", "alice.two")
 EVERY_EVENT = {"events": {"visitors": True}}
+
+
+def person(user):
+	return events.Person(True, user.id, user.nickname, user.nickname, user.display_id)
 
 
 def viewer(person):
@@ -126,6 +131,18 @@ class Renaming(ViewerTest):
 		r = f.run_session(f.comment(alice, "hi"), f.comment(other_alice, "hi"))
 		self.assertEqual(logged(r, "comments.txt"), ["Sister: hi", "Alice: hi"])
 
+	def test_a_top_list_keeps_only_its_lines_of_now(self):
+		# F88: each count of before stayed, and pushed the oldest comments' lines out.
+		viewers.forget_lines()
+		f.run_session(f.comment(alice, "hi"), f.gift(alice, "Rose", 5, 1), f.gift(alice, "Rose", 5, 1))
+		f.pipeline.write_top_files()
+		for _gift in range(3):
+			f.pipeline.handle(events.Gift(0, person(alice), False, 1, "Rose", 5))
+			f.pipeline.write_top_files()
+		top = [line for line in viewers._lines if line.endswith(" diamonds")]
+		self.assertEqual(len(top), 1, top)
+		self.assertEqual(viewers.for_line(top[0]), viewer(alice))
+
 	def test_the_original_name_comes_back(self):
 		viewers.rename(viewer(alice), "Sister")
 		viewers.restore_name(viewer(alice))
@@ -143,6 +160,21 @@ class Renaming(ViewerTest):
 		viewers.rename(viewer(alice), "Sister")
 		r = f.run_session(f.comment(alice, "hi"), f.applicant_queue(bob), f.applicant_queue(bob, alice))
 		self.assertEqual(logged(r, "requests.txt"), ["Sister"])
+
+	def test_a_request_known_by_id_does_not_lose_the_original_name(self):
+		# F86: the new name was remembered as theirs, and restoring brought it back.
+		queues = f.applicant_queue(bob), f.applicant_queue(bob, alice)
+		for frames in ((f.comment(alice, "hi"), *queues), queues):
+			with self.subTest(seen_before=len(frames) == 3):
+				forget_viewers()
+				f.pipeline._known_users.clear()
+				f.pipeline._known_handles.clear()
+				viewers.rename(viewer(alice), "Sister")
+				r = f.run_session(*frames)
+				self.assertEqual(logged(r, "requests.txt"), ["Sister"])
+				self.assertEqual(viewers.for_line(r.files["requests.txt"][0]), viewer(alice))
+				viewers.restore_name(viewer(alice))
+				self.assertEqual(now(r, "requests.txt"), ["Alice"])
 
 
 def now(result, name):
@@ -595,6 +627,24 @@ class TheMenu(PluginTest):
 		with mock.patch.object(G.scriptHandler, "findScript", looked_up.append):
 			self.plugin._note_gesture(Gesture())
 		self.assertEqual(len(looked_up), 1)
+
+	def test_in_a_top_list_it_is_of_the_viewer_said(self):
+		# F84: the lists are written again every 10 s, with another viewer in that place.
+		self.start(self.plugin, f.gift(alice, "Rose", 5, 2), f.gift(bob, "Rose", 5, 1))
+		self.assertTrue(f.wait_until(lambda: f.pipeline.total_diamonds == 15))
+		f.pipeline.write_top_files()
+		while support.spoken[-1] != "Top gifters":
+			self.navigate("script_nextFile")
+		self.navigate("script_nextItem")
+		self.assertEqual(support.spoken[-1], "Alice: 10 diamonds (1 of 2)")
+		f.pipeline.handle(events.Gift(0, person(bob), False, 9, "Rose", 5))
+		f.pipeline.write_top_files()
+		self.menu()
+		self.assertEqual(self.shown, [viewer(alice)])
+		self.navigate("script_firstItem")
+		self.assertEqual(support.spoken[-1], "Bob: 50 diamonds (1 of 2)")
+		self.menu()
+		self.assertEqual(self.shown, [viewer(bob)])
 
 	def test_the_decider_goes_when_nvda_closes(self):
 		self.assertIn(self.plugin._note_gesture, support.deciders)

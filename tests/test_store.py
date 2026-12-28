@@ -296,6 +296,37 @@ class Guarding(unittest.TestCase):
 		self.roll_back()
 		self.assertTrue(feed.wait_until(self.as_written, timeout=2))
 
+	def test_what_could_not_be_written_is_not_forgotten(self):
+		# F80: the folder away for longer than the files are checked after a session.
+		folder, away = store.folder, store.folder.with_name(store.folder.name + "-away")
+		folder.rename(away)
+		with self.assertRaises(OSError):
+			store.append(store.COMMENTS, "line 4")
+		store.guard_a_while()
+		time.sleep(0.8)
+		away.rename(folder)
+		self.assertTrue(
+			feed.wait_until(
+				lambda: self.file.read_text(encoding="utf-8").splitlines() == [*WRITTEN, "line 4"], timeout=2
+			)
+		)
+		time.sleep(0.3)
+		self.roll_back()
+		self.assertEqual(store.read_entries(store.COMMENTS), ["line 1"])
+
+	def test_kept_files_are_read_before_navigation_asks(self):
+		# F81: the first key at a file read it, and waited while a slow folder kept a writer.
+		store.stop_guarding()
+		self.roll_back()
+		store.guard()
+		self.assertTrue(feed.wait_until(lambda: set(store.SESSION_FILES) <= set(store._memory), timeout=2))
+		read = []
+		with store._lock:
+			reader = threading.Thread(target=lambda: read.append(store.read_entries(store.COMMENTS)))
+			reader.start()
+			reader.join(2)
+		self.assertEqual(read, [["line 1"]])
+
 	def test_closing_nvda_checks_once_more(self):
 		self.roll_back()
 		store.stop_guarding()

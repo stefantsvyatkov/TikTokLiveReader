@@ -20,7 +20,7 @@ settings = f.addon_settings
 class Sounds(unittest.TestCase):
 	def setUp(self):
 		self.manager = announcer.SoundManager(announcer.ADDON_DIR)
-		self.manager.play_now = lambda fname, gain=1.0, stopped=None: time.sleep(0.3)
+		self.manager.play_now = lambda fname, gain=1.0, stopped=None, least=0: time.sleep(0.3)
 		self.addCleanup(self.manager.stop)
 
 	def test_switched_off_and_on_during_a_sound(self):
@@ -116,8 +116,8 @@ class _Player:
 		self.stopped = threading.Event()
 		type(self).made = self
 
-	def setVolume(self, **kwargs):
-		pass
+	def setVolume(self, all):
+		self.volume = all
 
 	def feed(self, data):
 		self.fed += len(data)
@@ -186,6 +186,16 @@ class PuzzleAlarm(unittest.TestCase):
 		self.assertTrue(f.wait_until(lambda: _Player.made))
 		time.sleep(0.2)
 		self.assertEqual(_Player.made.fed, 0)
+
+	def test_it_is_heard_with_the_volume_turned_down(self):
+		# F92
+		for chosen, heard in ((0, 0.5), (50, 0.5), (80, 0.8)):
+			_Player.made = None
+			announcer.sound_manager.set_volume(chosen)
+			self.alarm.start()
+			self.assertTrue(f.wait_until(lambda: _Player.made and _Player.made.fed))
+			self.alarm.stop()
+			self.assertEqual(_Player.made.volume, heard)
 
 	def test_a_ring_not_stopped_plays_to_its_end(self):
 		with (

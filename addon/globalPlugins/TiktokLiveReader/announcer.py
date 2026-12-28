@@ -91,12 +91,12 @@ class SoundManager:
 			if post_delay > 0:
 				time.sleep(post_delay)
 
-	def play_now(self, fname, gain=1.0, stopped=None):
+	def play_now(self, fname, gain=1.0, stopped=None, least=0):
 		"""Play to its end, on the calling thread, on the output device chosen in
 		NVDA's settings at the add-on's own volume (1.8 used winsound: the Windows
 		default device, the volume applied sample by sample in Python, F17), its
 		samples times ``gain``. ``fname`` is in the add-on's sounds, or a full path.
-		``stopped``, an event, ends it early."""
+		``stopped``, an event, ends it early; ``least`` is the lowest volume it has."""
 		fpath = self.sounds_dir / fname
 		if not fpath.exists():
 			return
@@ -124,7 +124,7 @@ class SoundManager:
 			return
 		self._player = player
 		try:
-			player.setVolume(all=self.volume / 100)
+			player.setVolume(all=max(self.volume, least) / 100)
 			if stopped is None:
 				player.feed(frames)
 			else:
@@ -155,6 +155,8 @@ settings_open = False
 # Windows' own ring, the user's choice; louder than the event sounds (plan item 8).
 PUZZLE_SOUND = Path(os.environ.get("WINDIR", r"C:\Windows")) / "Media" / "Ring10.wav"
 PUZZLE_GAIN = 4.5
+# To be heard also with the volume turned down (F92).
+PUZZLE_LEAST_VOLUME = 50
 ALARM_TIMES = 3
 ALARM_PAUSE = 10
 
@@ -177,7 +179,7 @@ class Alarm:
 				if time_ and stopped.wait(ALARM_PAUSE):
 					return
 				try:
-					sound_manager.play_now(PUZZLE_SOUND, PUZZLE_GAIN, stopped)
+					sound_manager.play_now(PUZZLE_SOUND, PUZZLE_GAIN, stopped, PUZZLE_LEAST_VOLUME)
 				except Exception:
 					log.debugWarning("TikTok Live Reader: the alarm's sound failed", exc_info=True)
 				log.io(f"TikTok Live Reader: the puzzle's alarm, {time_ + 1} of {ALARM_TIMES}")

@@ -152,6 +152,11 @@ def replace_file(path, text):
 
 
 def _write_config(config):
+	global _unread
+	if _unread:
+		# What is in it may still be of use: the first writing does not end it (F87).
+		shutil.copy2(CONFIG_PATH, CONFIG_PATH.with_suffix(".damaged.ini"))
+		_unread = False
 	text = io.StringIO()
 	config.write(text)
 	replace_file(CONFIG_PATH, text.getvalue())
@@ -275,12 +280,15 @@ def load(otherwise=None):
 def load_and_complete():
 	"""The settings in the file, which is written back with every missing key filled
 	in; all defaults when it cannot be read."""
+	global _unread
+	_unread = False
 	try:
 		config = read_config_file()
 		_drop_bad_values(config)
 		loaded = from_config(apply_config_defaults(config))
 	except Exception:
 		log.warning("TikTok Live Reader: the settings file cannot be read; using the defaults", exc_info=True)
+		_unread = True
 		return Settings()
 	try:
 		_write_config(config)
@@ -291,6 +299,8 @@ def load_and_complete():
 	return loaded
 
 
+# The file was there and could not be read, and is not written over yet.
+_unread = False
 # The settings of a save that failed, until one succeeds.
 _unsaved = None
 

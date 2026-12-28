@@ -792,6 +792,20 @@ def scenario_recording_installed(run):
 		run.hear(r"^Connected to user: host$", "connected")
 		run.press_and_hear("nvda+shift+control+e", r"^Recording started$", "recording started", timeout=30)
 		time.sleep(6)
+		# The internet gone for longer than the tries of the settings take (F90).
+		run.mark = len(run.log.speech())
+		run.end_stream("lost")
+		run.hear(r"^Attempting to connect\.\.\.$", "the connection lost")
+		time.sleep(9)
+		run.end_stream("hold")
+		run.hear(r"^Connected to user: host$", "connected again", timeout=30)
+		said = run.since_mark()
+		run.check("trying again is said once", said.count("Attempting to connect...") == 1, repr(said))
+		run.check(
+			"the recording went on meanwhile",
+			not any(re.search(r"^Recording |^Connection unsuccessful", text) for text in said),
+			repr(said),
+		)
 		run.press_and_hear("nvda+shift+control+e", r"^Recording stopped$", "recording stopped")
 		recordings = sorted((run.texts.parent / "recordings").glob("*.mp4"))
 		sizes = [(path.name, path.stat().st_size) for path in recordings]

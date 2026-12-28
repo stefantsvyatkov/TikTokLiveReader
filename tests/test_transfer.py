@@ -4,6 +4,7 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from . import support
 
@@ -78,6 +79,27 @@ class Transfer(unittest.TestCase):
 		_chosen, names, ignored = transfer.read(self.path)
 		self.assertEqual(names, {"101": {"custom": "Бени от София", "name": "Бени Бена", "handle": "beni.k"}})
 		self.assertEqual(ignored, {"202": {"name": "Spam Spam", "handle": "spam.tt"}})
+
+	def test_half_a_character_does_not_come_in(self):
+		# F85: JSON may hold it, a text file cannot, and writing there stopped for good.
+		names = {"101": {"custom": "Бени\ud800", "name": "\udfffX", "handle": "beni.k"}}
+		self.write_json({"format": transfer.FORMAT, "settings": {}, "names": names})
+		_chosen, names, _ignored = transfer.read(self.path)
+		self.assertEqual(names, {"101": {"custom": "Бени?", "name": "?X", "handle": "beni.k"}})
+
+	def test_a_folder_on_a_network_is_not_looked_for(self):
+		# F93
+		with mock.patch.object(Path, "is_dir", side_effect=AssertionError("looked for")):
+			for folder in (
+				r"\\server\share",
+				"//server/share",
+				r"/\server\share",
+				r"\\?\UNC\server\share",
+				r"\??\UNC\server\share",
+			):
+				self.assertFalse(transfer.is_here(folder), folder)
+		self.assertTrue(transfer.is_here(str(self.path.parent)))
+		self.assertFalse(transfer.is_here(str(self.path.parent / "missing")))
 
 	def test_a_file_of_no_settings_is_refused(self):
 		for text in ("{not json", json.dumps([1, 2]), json.dumps({"settings": {}}), ""):

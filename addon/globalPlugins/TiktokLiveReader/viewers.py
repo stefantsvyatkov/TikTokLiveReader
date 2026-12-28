@@ -67,6 +67,12 @@ def _text(value):
 	return value if isinstance(value, str) else ""
 
 
+def _writable(value):
+	"""Text from a file, of one line and such as a text file can hold: JSON may have
+	half of a character (F85)."""
+	return store.LINE_BREAKS.sub(" ", _text(value).encode("utf-8", "replace").decode("utf-8"))
+
+
 def key_of(person):
 	"""The key of an events.Person, "" for nobody."""
 	if person is None or not person.present:
@@ -85,7 +91,7 @@ def entries(found, *fields):
 	if not isinstance(found, dict):
 		return {}
 	return {
-		str(key): {field: store.LINE_BREAKS.sub(" ", _text(entry.get(field))) for field in fields}
+		_writable(str(key)): {field: _writable(entry.get(field)) for field in fields}
 		for key, entry in found.items()
 		if isinstance(entry, dict)
 	}
@@ -221,6 +227,19 @@ def note(line, person, name, shown=None, at=0):
 		late = place[0] is not None and shown != now and shown in _replaced.get(key, ())
 	if late:
 		_rename_lines({key: now})
+
+
+def forget(lines):
+	"""``lines`` are in none of the text files any more."""
+	with _lock:
+		for line in lines:
+			_lines.pop(line, None)
+
+
+def known(key):
+	"""The viewer with this key: of a line, or one the host renamed; else None."""
+	with _lock:
+		return _people.get(key) or (_viewer(key, _names[key]) if key in _names else None)
 
 
 def for_line(line):

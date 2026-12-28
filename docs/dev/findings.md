@@ -553,6 +553,65 @@ Fable's smaller findings, fixed the same day:
 - F79 The volume slider changes the volume at once, to be heard, and Cancel left it
   so until the settings were read again. Cancel brings it back.
 
+Found by GPT-6.3-Astra and Claude Fable in their reviews before publishing, the same
+day, each proved by a test that failed before its fix:
+
+- F80 With the folder out of reach (pCloud off) for more than two minutes after the
+  live, what could not be written was forgotten, and the archive made at the next
+  start lacked it. It is kept until it is written, or NVDA closes. Changing the
+  folder meanwhile still loses it.
+- F81 With the files kept, the first key at a file read it on the main thread, and
+  waited while a slow folder kept a writer. The guard's thread reads them all as the
+  session starts.
+- F82 With the files kept, switching on for a host who is not live wrote the stats of
+  the live before again: its duration went on to that moment (F43 once more), and
+  after a restart of NVDA all were nought. A run writes only once it was connected.
+- F83 Clearing the files in a live left "Duration: 0:00" until the next connection.
+- F84 The viewer menu took the viewer from the line's place, and a top list, written
+  again every 10 s, could have another viewer there by then: the menu is of the
+  viewer whose line was said.
+- F85 Half a character (a lone surrogate, which JSON can hold) in an imported or
+  edited viewers file could not be written to a text file: the guard's thread ended,
+  and the viewers were not saved again. It becomes "?".
+- F86 A renamed viewer known only by id (a guest request) was remembered with the
+  host's name for them as their own: restoring the original name gave it back.
+- F87 A settings file that cannot be read at all gives the defaults, and the next
+  saving ended what it held. It is copied to `tiktokLiveReader.damaged.ini` first, as
+  the viewers' is (F69).
+- F88 The top lists were written every 10 s also when nothing in them had changed
+  (pCloud uploads each writing), and each of their lines with an older count stayed
+  known to the viewer menu: in a busy live those would push the lines of the first
+  comments out (50,000 are kept). Only a changed file is written, and only the lines
+  in it are known.
+- F89 Smaller ones: a top list that cannot be written no longer stops the other; a gift
+  or a visitor without a name has their handle, as in F72; the menu does not join
+  the input of a window that does not answer (NVDA would wait for it; from the
+  code, not seen); the speech reader starts with a session, not with NVDA (F18).
+
+Behavior changed at the user's poll of the same day, from the same reviews:
+
+- F90 A live lost while it was read (the internet gone) was given up after the tries
+  of the settings, some 6 s for 3 of them: the add-on went off and the recording
+  stopped. It is tried for two minutes at least, every 10 s after those tries (the
+  signing server limits them), and "Attempting to connect..." is said once. The
+  settings' count is for the first connection, and holds for a lost one when it
+  takes longer. The recording can be stopped meanwhile.
+- F91 With "Start recording when connected" on, a recording the user stopped started
+  again after a reconnection. It stays stopped to the end of that live, unless they
+  start it again.
+- F92 The puzzle's alarm had the volume of the sounds, which may be 0, and its slider
+  is hidden while they are off: at least 50 now.
+- F93 A folder on a network in an imported file was looked for at once: NVDA waited
+  for it, and Windows would sign in to a stranger's server. Only one on a
+  drive with a letter is taken now, else this computer's stays; Browse still takes
+  a network's.
+
+Not taken, as rare or small beside their cost: a live restarted while connecting again
+whose archive fails (the lines stay in the files, its top lists are lost); a recording
+stopped within the second its new part starts (that second is lost); switching off
+between the connection and its report; an event of the session before finishing its
+two writings in the next one.
+
 Navigation no longer waits while a slow folder holds a writer at its file, but
 making, clearing and archiving the files is still done by the main thread. Not
 taken: two viewers with one name whose lines are the same to the second share

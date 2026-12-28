@@ -119,23 +119,36 @@ def _put(name, text):
 		handle.write(text)
 
 
+def load():
+	"""Read the files not read yet, one at a time: navigation finds them in memory and
+	does not wait for a slow folder (F81)."""
+	for name in SESSION_FILES:
+		with _lock:
+			_known(name)
+
+
 def check():
-	"""Write again, from memory, each file whose size is not what the add-on wrote."""
+	"""Write again, from memory, each file whose size is not what the add-on wrote;
+	True when all are as written."""
 	with _lock:
 		for name in list(_waiting):
 			_known(name)
+		written = not _waiting
 		for name, text in _memory.items():
 			if not _as_written(name, text):
 				try:
 					_put(name, text)
 					log.debug(f"TikTok Live Reader: {name} written again, it was not as written")
 				except OSError:
+					written = False
 					log.debugWarning(f"TikTok Live Reader: writing {name} again", exc_info=True)
+	return written
 
 
 class _Guard:
 	"""Checks the files every CHECK_EVERY seconds until told to stop, then
-	KEEP_CHECKING seconds more; then forgets them, and the files are the truth again."""
+	KEEP_CHECKING seconds more, and for as long as something could not be written
+	(F80); then forgets them, and the files are the truth again."""
 
 	def __init__(self):
 		self.until = None
@@ -144,11 +157,12 @@ class _Guard:
 
 	def _run(self):
 		global _guard
+		load()
 		while not self.stopped.wait(CHECK_EVERY):
-			check()
+			written = check()
 			# Decided under the lock: a session starting now keeps this guard on.
 			with _lock:
-				if self.until is not None and time.monotonic() >= self.until:
+				if written and self.until is not None and time.monotonic() >= self.until:
 					if _guard is self:
 						_guard = None
 						_forget()
@@ -257,8 +271,10 @@ def append(name, line):
 
 
 def write(name, text):
+	"""Make ``text`` the whole file; one that holds it already is left alone."""
 	with _lock:
-		_put(name, text)
+		if _memory.get(name) != text or not _as_written(name, text):
+			_put(name, text)
 
 
 def rewrite(name, change):

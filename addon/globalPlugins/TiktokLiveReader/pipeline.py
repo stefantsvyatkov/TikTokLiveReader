@@ -198,13 +198,6 @@ def _write(name, line, person, shown=None, at=0):
 	_note(line, person, shown, at)
 
 
-def _nickname(person, default):
-	"""The person's ``nickname``, ``default`` when there is no such attribute."""
-	if person is None or person.nickname is None:
-		return default
-	return person.nickname
-
-
 def forget_seen():
 	"""Start a connection: nothing has been seen yet."""
 	global connection_time, _applicants
@@ -257,8 +250,13 @@ def archive(username):
 		store.archive_session(username)
 
 
-def reset_accumulators():
+def reset_accumulators(same_live=False):
+	"""Start from zero; ``same_live``: in the live under way, whose duration goes on."""
+	global live_started, connected_at
+	started = live_started, connected_at
 	_reset_counters()
+	if same_live:
+		live_started, connected_at = started
 	_comments_logged_before.clear()
 	_known_followers.clear()
 	_requests_log.clear()
@@ -362,20 +360,23 @@ def write_top_files():
 
 
 def _write_top_files():
-	try:
-		for name, counts, line in (
-			(store.TOP_GIFTERS, top_gifters, "{user}: {count} diamonds"),
-			(store.TOP_LIKES, top_likers, "{user}: {count}"),
-		):
-			if not counts:
-				continue
-			ranked = _ranked(counts)
-			lines = [line.format(user=user, count=count) for user, count, _person in ranked]
+	for name, counts, line in (
+		(store.TOP_GIFTERS, top_gifters, "{user}: {count} diamonds"),
+		(store.TOP_LIKES, top_likers, "{user}: {count}"),
+	):
+		if not counts:
+			continue
+		ranked = _ranked(counts)
+		lines = [line.format(user=user, count=count) for user, count, _person in ranked]
+		before = store.read_entries(name)
+		try:
 			store.write(name, "".join(text + "\n" for text in lines))
-			for text, (user, _count, person) in zip(lines, ranked):
-				_note(text, person, user)
-	except OSError:
-		log.debugWarning("TikTok Live Reader: writing the top lists", exc_info=True)
+		except OSError:
+			log.debugWarning(f"TikTok Live Reader: writing {name}", exc_info=True)
+		for text, (user, _count, person) in zip(lines, ranked):
+			_note(text, person, user)
+		# Those of before, with older counts, would push the comments' lines out (F88).
+		viewers.forget(set(before).difference(text.strip() for text in lines))
 
 
 def _log_to_events(log_text, person=None, shown=None, at=0):
@@ -393,7 +394,7 @@ def _track_user(person):
 		uid = person.user_id
 		nick_name = person.nick_name
 		if uid and nick_name:
-			_remember_user(uid, _clean_name(nick_name, person), person.unique_id)
+			_remember_user(uid, _original_name(nick_name, person), person.unique_id)
 
 
 def _report_likes(key, count):
@@ -418,7 +419,8 @@ def _on_comment(event):
 	_track_user(event.user)
 
 	nickname = _clean_name(_display_name(event.user), event.user)
-	_remember_user(event.user.user_id if event.user else None, nickname)
+	if event.user:
+		_remember_user(event.user.user_id, _original_name(_display_name(event.user), event.user))
 	text = _one_line(event.text) if event.text else ""
 	if not text:
 		return
@@ -470,7 +472,7 @@ def _on_gift(event):
 	count = event.repeat_count or 1
 	name = event.name
 	diamonds = count * event.diamond_count
-	raw_name = _nickname(event.user, "someone")
+	raw_name = _display_name(event.user)
 	display_name = _clean_name(raw_name, event.user)
 
 	if diamonds > 0:
@@ -541,7 +543,7 @@ def _on_join(event):
 	global total_viewers
 	_track_user(event.user)
 
-	display_name = _clean_name(_nickname(event.user, "someone"), event.user)
+	display_name = _clean_name(_display_name(event.user), event.user)
 	# By the viewer, not the name: renamed in the live, they are no new visitor.
 	visitor = viewers.key_of(event.user) or display_name
 	if visitor in visitors:
@@ -575,10 +577,10 @@ def _name_of(person):
 		return None
 	uid = person.user_id
 	if person.nick_name:
-		sanitized = _clean_name(person.nick_name, person)
-		if sanitized:
-			_remember_user(uid, sanitized, person.unique_id)
-			return sanitized
+		name = _clean_name(person.nick_name, person)
+		if name:
+			_remember_user(uid, _original_name(person.nick_name, person), person.unique_id)
+			return name
 	return _known_name(uid)
 
 
@@ -588,9 +590,13 @@ def _known_name(uid):
 	return viewers.custom_name(str(uid)) or _known_users.get(str(uid))
 
 
-def _known_person(uid, name):
-	"""A person known by id only, as the add-on has seen them."""
-	return events.Person(True, uid, name, name, _known_handles.get(str(uid)))
+def _known_person(uid):
+	"""A person known by id only, as the add-on has seen them, by their own name: the
+	host's is not to take its place (F86)."""
+	viewer = viewers.known(str(uid))
+	name = _known_users.get(str(uid)) or (viewer.name if viewer else None)
+	handle = _known_handles.get(str(uid)) or (viewer.handle if viewer else None)
+	return events.Person(True, uid, name, name, handle)
 
 
 REQUEST_KINDS = (
@@ -625,7 +631,7 @@ def _announce_named_applicants():
 		if late or name:
 			del _unnamed_applicants[user_id]
 			if name:
-				_report_request(name, _known_person(user_id, _known_users.get(str(user_id), name)))
+				_report_request(name, _known_person(user_id))
 
 
 def _on_link(event):
@@ -695,7 +701,7 @@ def _requester(person):
 	"""The person as the add-on knows them: a link layer list names people by id only."""
 	if person.nick_name or not person.user_id:
 		return person
-	return _known_person(person.user_id, _known_users.get(str(person.user_id)))
+	return _known_person(person.user_id)
 
 
 def _report_request(user_name, person=None):

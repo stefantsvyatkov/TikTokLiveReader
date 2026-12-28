@@ -5,7 +5,8 @@ lib/TikTokLive/_sandbox_replay.py and makes TikTokLive export it when the
 environment variable TIKTOK_REPLAY names a recording (tools/record_live.py
 format). TIKTOK_REPLAY_PACE scales the recorded pauses. After the last frame
 the stream stays open until the file TIKTOK_REPLAY_CONTROL holds "end"
-(stream over), "drop" (connection lost) or "puzzle" (TikTok's end for its
+(stream over), "drop" (connection lost), "lost" (the same, and no connection is
+made until the file holds something else) or "puzzle" (TikTok's end for its
 puzzle), or the add-on disconnects.
 """
 
@@ -95,6 +96,8 @@ class TikTokLiveClient(_LiveClient):
 
 	async def connect(self, **kwargs):
 		# TikTokLive 7 parses frames only with a room id.
+		if _control() == "lost":
+			raise ConnectionError("replay: no internet")
 		self._room_id = 1
 		self._replay_stopped = False
 		await self._replay()
@@ -122,7 +125,7 @@ class TikTokLiveClient(_LiveClient):
 			async for event in self._parse_webcast_response(item):
 				self.emit(event.get_type(), event)
 			await self.wait_for_complete()
-		while _control() not in ("end", "drop", "puzzle"):
+		while _control() not in ("end", "drop", "lost", "puzzle"):
 			if self._replay_stopped:
 				return
 			await asyncio.sleep(0.1)
@@ -131,5 +134,5 @@ class TikTokLiveClient(_LiveClient):
 				self.emit(event.get_type(), event)
 			await self.wait_for_complete()
 			return
-		if _control() == "drop":
+		if _control() in ("drop", "lost"):
 			raise ConnectionError("replay: connection dropped")

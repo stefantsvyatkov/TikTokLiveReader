@@ -446,13 +446,14 @@ class SettingsDialog(wx.Dialog):
 		self._fill_ignored()
 
 	def _show_settings(self, chosen):
-		"""Put imported settings in the controls; a folder this computer has not keeps its own."""
+		"""Put imported settings in the controls; a folder this computer has not, or one
+		on a network, keeps its own."""
 		self.user.SetValue(chosen.username)
 		for field, folder in (
 			(self.destination, chosen.text_files_destination),
 			(self.recordings_folder, chosen.recordings_folder),
 		):
-			if Path(folder).is_dir():
+			if transfer.is_here(folder):
 				field.SetValue(folder)
 		for checks, values in (
 			(self.event_checks, chosen.events),

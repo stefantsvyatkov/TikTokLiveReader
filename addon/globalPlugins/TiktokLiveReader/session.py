@@ -15,6 +15,10 @@ from logHandler import log
 from . import announcer, pipeline, settings, store, tiktok_adapter, viewers
 
 RETRY_PAUSE = 3
+# A live lost while it was read is tried for at least so long, more seldom after the
+# tries of the settings: the signing server limits them (F90).
+KEEP_TRYING = 120
+LATER_PAUSE = 10
 _current = None
 _lock = threading.Lock()
 
@@ -22,6 +26,8 @@ _lock = threading.Lock()
 class _Run:
 	def __init__(self):
 		self.active = True
+		# Whether it ever was connected: only then it has something to write (F82).
+		self.connected = False
 		self.stopped = threading.Event()
 		self.connection = None
 
@@ -42,10 +48,13 @@ def apply_settings(new):
 
 def _write_files_regularly(run):
 	"""The stats file when it changed and every 30 s for the duration, the top
-	lists every 10 s, until the run ends (one such thread per run; 1.8 could
-	leave two running, F23)."""
+	lists every 10 s, from connecting until the run ends (one such thread per run;
+	1.8 could leave two running, F23)."""
 	ticks = 0
 	while not run.stopped.is_set():
+		if not run.connected:
+			run.stopped.wait(1)
+			continue
 		due = []
 		if ticks % 10 == 0:
 			due.append(pipeline.write_top_files)
@@ -64,6 +73,7 @@ def _write_files_regularly(run):
 
 def _runner(run, username, on_connect_cb, on_retry_cb, on_fail_cb, max_attempts=3, on_live_end_cb=None):
 	attempts = 0
+	lost_at = 0
 	connected_once = False
 	live_ended = ended_by_puzzle = False
 
@@ -98,6 +108,7 @@ def _runner(run, username, on_connect_cb, on_retry_cb, on_fail_cb, max_attempts=
 			if _current is not run:
 				return
 			pipeline.connected(room)
+			run.connected = True
 		attempts = 0
 		connected_once = True
 		pipeline.connection_time = time.time()
@@ -140,9 +151,13 @@ def _runner(run, username, on_connect_cb, on_retry_cb, on_fail_cb, max_attempts=
 			break
 
 		attempts += 1
-		if attempts < max_attempts:
-			report(on_retry_cb)
-			run.stopped.wait(RETRY_PAUSE)
+		if attempts == 1:
+			lost_at = time.monotonic()
+		if attempts < max_attempts or (connected_once and time.monotonic() - lost_at < KEEP_TRYING):
+			# Said once for a live lost, at each try of the first connection.
+			if attempts == 1 or not connected_once:
+				report(on_retry_cb)
+			run.stopped.wait(RETRY_PAUSE if attempts < max_attempts else LATER_PAUSE)
 		else:
 			report(on_fail_cb)
 			break
@@ -231,8 +246,9 @@ def disconnect():
 	# wrote the stats again, its duration counted on to that moment (F43).
 	if run is not None:
 		run.end()
-		# Before the plugin archives the files.
-		pipeline.finish()
+		if run.connected:
+			# Before the plugin archives the files.
+			pipeline.finish()
 		store.guard_a_while()
 		viewers.save_lines()
 	pipeline.like_manager.stop()

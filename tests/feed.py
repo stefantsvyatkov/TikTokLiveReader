@@ -284,6 +284,9 @@ class _ReplayClient(TikTokLive.TikTokLiveClient):
 			raise UserOfflineError()
 		if session.end == "refused":
 			raise ConnectionError("replay made no connection")
+		if session.dropped and session.failures:
+			session.failures -= 1
+			raise ConnectionError("replay made no connection again yet")
 		self._room_id = session.room + (session.end == "restart" and session.dropped)
 
 		async def room_info(*args, **kwargs):
@@ -344,7 +347,7 @@ class _RecordingSounds:
 		if on_complete:
 			on_complete()
 
-	def play_now(self, fname, gain=1.0, stopped=None):
+	def play_now(self, fname, gain=1.0, stopped=None, least=0):
 		self.played.append((fname, "now"))
 
 	def stop_playing(self):
@@ -371,7 +374,8 @@ class Session:
 	cleanly while the live goes on, the next holds), "drop-offline" (the first
 	connection drops and connecting again finds the user offline), "restart" (the
 	first connection drops, the next holds in another live of the user) or "refused"
-	(no connection is made). ``room`` is the live's id."""
+	(no connection is made). ``failures`` connections are refused after the one that
+	drops. ``room`` is the live's id."""
 
 	frames: list
 	end: str = "clean"
@@ -384,6 +388,7 @@ class Session:
 	room_info: dict = field(default_factory=dict)
 	room_data: dict = field(default_factory=dict)
 	room: int = 1
+	failures: int = 0
 	dropped: bool = False
 
 
@@ -499,12 +504,21 @@ def wait_until(condition, timeout=10):
 
 @contextlib.contextmanager
 def replaying(
-	*frames, end="clean", past_grace_period=True, clock=None, room_info=None, room_data=None, room=1
+	*frames,
+	end="clean",
+	past_grace_period=True,
+	clock=None,
+	room_info=None,
+	room_data=None,
+	room=1,
+	failures=0,
+	keep_trying=0,
 ):
 	"""While active, the add-on's connections replay ``frames`` instead of connecting.
 
 	A number among the frames is a pause in seconds; with a ``VirtualClock`` the
-	pauses only advance the clock the add-on reads.
+	pauses only advance the clock the add-on reads. ``keep_trying`` stands for the
+	seconds a lost live is tried for.
 	"""
 	frames = [
 		item if isinstance(item, (int, float, proto.ProtoMessageFetchResult)) else frame(item)
@@ -518,7 +532,9 @@ def replaying(
 		room_info=room_info or {},
 		room_data=room_data or {},
 		room=room,
+		failures=failures,
 	)
+	real_keep_trying, addon_session.KEEP_TRYING = addon_session.KEEP_TRYING, keep_trying
 	real_sounds = announcer.sound_manager
 	session.sounds = announcer.sound_manager = _RecordingSounds()
 	real_queue_speech = announcer.queue_speech
@@ -540,6 +556,7 @@ def replaying(
 			for thread in session.threads:
 				thread.join(10)
 			runtime.TikTokLiveClient = real_client_class
+			addon_session.KEEP_TRYING = real_keep_trying
 			announcer.sound_manager = real_sounds
 			announcer.queue_speech = real_queue_speech
 

@@ -98,11 +98,12 @@ def _read(name):
 		return None
 
 
-def _fuller(name, now):
-	"""Of the text read before and the one there ``now``, the one that is no older copy:
-	the files only grow."""
-	before = _memory.get(name)
-	return before if before is not None and before.startswith(now) else now
+def _fuller(before, now):
+	"""Of two texts of a file, or None, the one that is no older copy: the files only
+	grow. ``now`` when neither goes on from the other."""
+	if now is None or (before is not None and before.startswith(now)):
+		return before
+	return now
 
 
 def _known(name):
@@ -113,7 +114,7 @@ def _known(name):
 	now = _read(name)
 	if now is None:
 		return None
-	_memory[name] = _fuller(name, now)
+	_memory[name] = _fuller(_memory.get(name), now)
 	return _memory[name] + "".join(_waiting.get(name, ()))
 
 
@@ -144,21 +145,23 @@ def _put(name, text):
 
 
 def _add_waiting(name):
-	"""The first lines for a file the add-on has only read (under the lock): added to
-	what it holds, and the whole written only when it shows an older copy."""
+	"""The first lines for a file the add-on has only read (under the lock). Another
+	copy of it may be shown before or after they are added: the fullest one with
+	them at its end holds, and the file is the add-on's from then on."""
 	lines = "".join(_waiting[name])
-	now = _read(name)
-	if now is not None and _fuller(name, now) != now:
-		_put(name, _memory[name] + lines)
-		return
+	text = _fuller(_memory.get(name), _read(name))
 	with open(folder / name, "a", encoding="utf-8") as handle:
 		handle.write(lines)
 	del _waiting[name]
-	if now is not None:
-		_memory[name] = now + lines
-		# Unless it came to hold something else between the two.
-		if _read(name) == _memory[name]:
-			_ours.add(name)
+	now = _read(name)
+	text = _fuller(text, now if now is None else now.removesuffix(lines))
+	if text is None:
+		return
+	if now == text + lines:
+		_memory[name] = now
+		_ours.add(name)
+	else:
+		_put(name, text + lines)
 
 
 def load():
@@ -175,7 +178,7 @@ def load():
 			continue
 		with _lock:
 			if file == folder / name and name not in _ours:
-				_memory[name] = _fuller(name, now)
+				_memory[name] = _fuller(_memory.get(name), now)
 
 
 def check():

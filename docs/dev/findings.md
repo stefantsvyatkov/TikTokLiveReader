@@ -611,9 +611,9 @@ GPT-6.3-Astra then read these fixes alone and found eight faults in them, all ri
 - F94 The files read ahead (F81) could be older copies, and a check wrote them over the
   newer ones, also when no connection was made. A file the add-on has only read is
   read again when it changes and before its first line, and the longer of the two
-  texts holds, as the files only grow; memory is the truth only once a line of the
-  add-on's is in it, looked for after writing (four more cases of Astra's, in a
-  second reading). The reading held the lock the main thread takes as the session
+  texts holds, as the files only grow. It is read once more after that line, and the
+  fullest text with the line at its end holds from then on (six more cases of
+  Astra's, in a second and a third reading). The reading held the lock the main thread takes as the session
   starts: it holds none now. The first key at a file not read yet still waits for a
   slow folder, as does the look whether the folder is there when a file is empty.
 - F95 A top list whose writing failed stayed old when its new text had the same size

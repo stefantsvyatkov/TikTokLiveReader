@@ -371,8 +371,7 @@ class Guarding(unittest.TestCase):
 
 			return looking
 
-		with store._lock:
-			looks = {name: then_newer(getattr(store, name)) for name in ("_as_written", "_read")}
+		looks = {name: then_newer(getattr(store, name)) for name in ("_as_written", "_read")}
 		with mock.patch.multiple(store, **looks):
 			store.append(store.COMMENTS, "line 4")
 			store.append(store.COMMENTS, "line 5")
@@ -385,6 +384,29 @@ class Guarding(unittest.TestCase):
 		self.file.write_text("line 1\nline 2\n", encoding="utf-8")
 		store.append(store.COMMENTS, "line 4")
 		self.assertEqual(self.file.read_text(encoding="utf-8").splitlines(), [*WRITTEN, "line 4"])
+
+	def test_another_copy_shown_around_the_first_line_loses_none(self):
+		# An older one before the line is added, one without the line after it.
+		for at, shown in ((1, WRITTEN[:1]), (2, WRITTEN), (2, WRITTEN[:1]), (2, [])):
+			with self.subTest(at=at, shown=shown):
+				self.kept(WRITTEN)
+				looked, read = [], store._read
+
+				def look(name):
+					looked.append(name)
+					text = "".join(line + "\n" for line in shown)
+					if name == store.COMMENTS and looked.count(name) == at == 2:
+						self.file.write_text(text, encoding="utf-8")
+					answer = read(name)
+					if name == store.COMMENTS and looked.count(name) == at == 1:
+						self.file.write_text(text, encoding="utf-8")
+					return answer
+
+				with mock.patch.object(store, "_read", look):
+					store.append(store.COMMENTS, "line 4")
+				time.sleep(0.2)
+				self.assertEqual(self.file.read_text(encoding="utf-8").splitlines(), [*WRITTEN, "line 4"])
+				self.assertEqual(store.read_entries(store.COMMENTS), [*WRITTEN, "line 4"])
 
 	def test_navigation_does_not_wait_for_a_file_read_again(self):
 		self.kept(WRITTEN)

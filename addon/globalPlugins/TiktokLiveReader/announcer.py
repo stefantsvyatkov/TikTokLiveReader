@@ -167,6 +167,12 @@ class Alarm:
 
 	def __init__(self):
 		self._stopped = None
+		self._thread = None
+
+	@property
+	def sounding(self):
+		"""From the first sound to the last, the pauses too."""
+		return self._thread is not None and self._thread.is_alive()
 
 	def start(self, then=None):
 		"""Sound the alarm; ``then`` is called on the main thread after the first
@@ -186,7 +192,8 @@ class Alarm:
 				if not time_ and then and not stopped.is_set():
 					wx.CallAfter(then)
 
-		threading.Thread(target=run, daemon=True).start()
+		self._thread = threading.Thread(target=run, daemon=True)
+		self._thread.start()
 
 	def stop(self):
 		"""Stop at once, also in the middle of the ring."""

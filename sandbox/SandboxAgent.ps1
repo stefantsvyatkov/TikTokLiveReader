@@ -220,7 +220,7 @@ while ($true) {
             $ini += @("[recording]", "folder = $(Join-Path $work "$id\recordings")")
             $env:TIKTOK_REPLAY_STREAM = "http://127.0.0.1:8080/live.flv"
         }
-        # recording-installed: FFmpeg already there, so no dialog is shown.
+        # recording-installed: an older FFmpeg already there, without a version as 2.0's test builds left it.
         if ($scenario -eq "recording-installed") {
             New-Item -ItemType Directory -Force -Path (Join-Path $config "tiktokLiveReader-ffmpeg") | Out-Null
             Copy-Item (Join-Path $stage "tools\ffmpeg.exe") (Join-Path $config "tiktokLiveReader-ffmpeg\ffmpeg.exe")

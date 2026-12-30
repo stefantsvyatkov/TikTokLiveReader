@@ -425,6 +425,10 @@ msgstr "Неуспешно започване на запис: лайфът е �
 msgid "Recording needs FFmpeg, a free program of about {size} MB. Install it now?"
 msgstr "За записа е нужна безплатната програма FFmpeg, около {size} MB. Да се инсталира ли сега?"
 
+#. Translators: Asked after a recording when the add-on comes with a newer FFmpeg than the one installed. {size} is the download's size in megabytes.
+msgid "A newer version of FFmpeg is available for recording, about {size} MB. Install it now?"
+msgstr "Има по-нова версия на FFmpeg за записа, около {size} MB. Да се инсталира ли сега?"
+
 #. Translators: Title of the window shown while FFmpeg downloads.
 msgid "Downloading FFmpeg"
 msgstr "Изтегляне на FFmpeg"

@@ -191,11 +191,12 @@ the user's wording for the catalog, which the user maintains.
    - FFmpeg, asked for when the check box is set or the command is used and
      it is not installed: downloaded with a progress dialog (with Cancel) and
      installed into NVDA's configuration folder (kept across add-on updates).
-     The build: GyanD/codexffmpeg's release 9.0.2 on GitHub,
-     `ffmpeg-9.0.2-essentials_build.zip`, 114 768 076 bytes, SHA-256
-     60f467265b1e312373dbcd92200c2618a74850f98d3d078e94296bb3fa2047ba (GitHub's
-     digest; versioned releases stay, BtbN's dated builds are pruned); only
-     `bin/ffmpeg.exe` (105 MB) and `LICENSE` are kept. It copies the stream
+     The build: GyanD/codexffmpeg's release 9.1 (2026-11-20) on GitHub since
+     2026-12-31, `ffmpeg-9.1-essentials_build.zip`, 119 467 219 bytes, SHA-256
+     b9bbbb3acece000cbeec994f856649354e52c773807841e78908374b24d658fd (GitHub's
+     digest, checked on the download; versioned releases stay, BtbN's dated
+     builds are pruned), 9.0.2 before; only `bin/ffmpeg.exe` (111 MB) and
+     `LICENSE` are kept, and the version in `version.txt`. It copies the stream
      into MP4, or makes MP3 of the audio (see "MP4 and MP3" below), in its own
      process; NVDA only starts and stops it.
      Trial on 2026-10-15 (one minute of a public phone live in each quality,
@@ -221,6 +222,24 @@ the user's wording for the catalog, which the user maintains.
      with guests; NVDA's CPU and memory in the sandbox while recording; a
      recording cut off by switching off and by the live ending; the download,
      checksum and progress dialog in the sandbox on all three NVDA versions.
+
+A newer FFmpeg, from 2026-12-31 (the user decided for Sonos Controller that a new
+version of the add-on brings a newer FFmpeg and asks before downloading it, and wanted
+the same here; his polls the same day for what differs in a live):
+- Asked after a recording, not before it: the live does not wait for the download.
+  The question comes 5 s after the recording ended, however it did, so it does not cut
+  what is said then, and waits for the settings dialog, a viewer's menu and the puzzle's
+  alarm; when another recording has started, it comes after that one.
+- "No" (Escape too) keeps the old one until an add-on with a newer version still
+  (`declined.txt`); a download canceled or failed is offered after the next recording.
+- "A newer version of FFmpeg is available for recording, about {size} MB. Install it
+  now?" / "Има по-нова версия на FFmpeg за записа, около {size} MB. Да се инсталира ли
+  сега?" In the guides only the size changed.
+- Windows does not delete a running program but renames its folder: a recording or a
+  join under way goes on with the old FFmpeg, which NVDA's next start removes.
+- To move to another version: `VERSION`, `SIZE` and `SHA256` in `ffmpeg_setup.py` and the
+  size in the three guides. 9.1 was tried on the host: FLV over HTTP into MP4 and MP3,
+  stopped with "q" (0.1-0.2 s), killed (both readable to the end) and joined.
 
 Done on 2026-10-15: all five, with tests (117) and the sandbox's `recording`
 scenario on all three NVDA versions (F39 found and fixed there). The new texts

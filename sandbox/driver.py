@@ -767,26 +767,104 @@ def scenario_recording(run):
 		recordings = sorted((run.texts.parent / "recordings").glob("*.mp4"))
 		sizes = [(path.name, path.stat().st_size) for path in recordings]
 		run.check("one recording", len(recordings) == 1 and sizes[0][1] > 10000, repr(sizes))
+		time.sleep(7)
+		said = run.since_mark()
+		run.check("nothing newer to offer", not any("newer version" in text for text in said), repr(said))
 		run.press_and_hear("nvda+control+shift+t", r"^TikTok Live Reader Off$", "switching off")
 	finally:
 		server.kill()
 	run.end_stream()
 
 
+NEWER_FFMPEG = r"A newer version of FFmpeg is available for recording, about \d+ MB\. Install it now\?"
+
+
+def recorded(run, count, name):
+	recordings = sorted((run.texts.parent / "recordings").glob("*.mp4"))
+	sizes = [(path.name, path.stat().st_size) for path in recordings]
+	run.check(name, len(sizes) == count and all(size > 10000 for _name, size in sizes), repr(sizes))
+
+
+def newer_ffmpeg(run, serve):
+	"""The question about a newer FFmpeg, once after a recording: declined, not asked
+	again; accepted while the old one records, it is replaced and that goes on."""
+	folder = run.texts.parent / "config" / "tiktokLiveReader-ffmpeg"
+	old = (folder / "ffmpeg.exe").stat().st_size
+	stopped = time.monotonic()
+	run.hear(NEWER_FFMPEG, "offers the newer FFmpeg", timeout=15)
+	waited = time.monotonic() - stopped
+	run.check("the question leaves time for what was said before it", waited > 3, f"{waited:.1f} s")
+	check_centered(run, "TikTok Live Reader", "the question in the middle of the screen")
+	press("escape")
+	time.sleep(1)
+	run.check("declined", (folder / "declined.txt").is_file())
+	serve()
+	run.press_and_hear("nvda+shift+control+e", r"^Recording started$", "records with the old one", timeout=30)
+	time.sleep(3)
+	run.press_and_hear("nvda+shift+control+e", r"^Recording stopped$", "recording stopped")
+	time.sleep(8)
+	said = run.since_mark()
+	run.check("not asked again", not any(re.search(NEWER_FFMPEG, text) for text in said), repr(said))
+	recorded(run, 2, "two recordings")
+
+	(folder / "declined.txt").unlink()
+	serve()
+	run.press_and_hear("nvda+shift+control+e", r"^Recording started$", "recording started", timeout=30)
+	time.sleep(3)
+	run.press_and_hear("nvda+shift+control+e", r"^Recording stopped$", "recording stopped")
+	run.hear(NEWER_FFMPEG, "offers it for the next version", timeout=15)
+	serve()
+	run.press_and_hear(
+		"nvda+shift+control+e", r"^Recording started$", "records with the question open", timeout=30
+	)
+	run.mark = len(run.log.speech())
+	press("enter")
+	run.hear(r"^Downloading FFmpeg dialog", "the progress dialog", timeout=30)
+	run.hear(r"^FFmpeg is installed$", "the newer FFmpeg installed", timeout=240)
+	time.sleep(3)
+	said = run.since_mark()
+	run.check("the recording went on", "Recording stopped" not in said, repr(said))
+	run.press_and_hear("nvda+shift+control+e", r"^Recording stopped$", "recording stopped")
+	new = (folder / "ffmpeg.exe").stat().st_size
+	version = (folder / "version.txt").read_text(encoding="utf-8")
+	run.check("the newer one is in place", new != old and bool(version), f"{version}: {old}, now {new} bytes")
+	serve()
+	run.press_and_hear("nvda+shift+control+e", r"^Recording started$", "records with the newer", timeout=30)
+	time.sleep(3)
+	run.press_and_hear("nvda+shift+control+e", r"^Recording stopped$", "recording stopped")
+	time.sleep(8)
+	said = run.since_mark()
+	run.check("nothing more to offer", not any(re.search(NEWER_FFMPEG, text) for text in said), repr(said))
+	recorded(run, 5, "five recordings")
+
+
 def scenario_recording_installed(run):
-	"""Recording with FFmpeg already installed (no dialog): starts, stops, a file."""
+	"""Recording with FFmpeg already installed (no dialog): starts, stops, a file; then
+	the newer FFmpeg is offered."""
 	if not run.wait_for_nvda():
 		return
 	stage = Path(__file__).resolve().parents[1]
-	server = subprocess.Popen(
-		[
-			str(stage / "tools" / "ffmpeg.exe"),
-			*("-v", "error", "-re", "-stream_loop", "-1"),
-			*("-i", str(stage / "fixtures" / "stream.flv")),
-			*("-c", "copy", "-f", "flv", "-listen", "1", "http://127.0.0.1:8080/live.flv"),
-		],
-		creationflags=0x08000000,
-	)
+	servers = []
+
+	def serve():
+		"""A server for the next recording: each serves one."""
+		for server in servers:
+			server.kill()
+			server.wait()
+		servers[:] = [
+			subprocess.Popen(
+				[
+					str(stage / "tools" / "ffmpeg.exe"),
+					*("-v", "error", "-re", "-stream_loop", "-1"),
+					*("-i", str(stage / "fixtures" / "stream.flv")),
+					*("-c", "copy", "-f", "flv", "-listen", "1", "http://127.0.0.1:8080/live.flv"),
+				],
+				creationflags=0x08000000,
+			)
+		]
+		time.sleep(1)
+
+	serve()
 	try:
 		run.press_and_hear("nvda+control+shift+t", r"^TikTok Live Reader On$", "switching on")
 		run.hear(r"^Connected to user: host$", "connected")
@@ -810,9 +888,11 @@ def scenario_recording_installed(run):
 		recordings = sorted((run.texts.parent / "recordings").glob("*.mp4"))
 		sizes = [(path.name, path.stat().st_size) for path in recordings]
 		run.check("one recording", len(recordings) == 1 and sizes[0][1] > 10000, repr(sizes))
+		newer_ffmpeg(run, serve)
 		run.press_and_hear("nvda+control+shift+t", r"^TikTok Live Reader Off$", "switching off")
 	finally:
-		server.kill()
+		for server in servers:
+			server.kill()
 	run.end_stream()
 
 

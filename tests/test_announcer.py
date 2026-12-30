@@ -197,6 +197,19 @@ class PuzzleAlarm(unittest.TestCase):
 			self.alarm.stop()
 			self.assertEqual(_Player.made.volume, heard)
 
+	def test_it_sounds_from_the_first_ring_to_the_last(self):
+		self.assertFalse(self.alarm.sounding)
+		with (
+			mock.patch.object(_Player, "RATE", _Player.RATE * 100),
+			mock.patch.object(announcer, "ALARM_TIMES", 2),
+			mock.patch.object(announcer, "ALARM_PAUSE", 0.5),
+		):
+			said = []
+			self.alarm.start(then=lambda: said.append("ended"))
+			self.assertTrue(f.wait_until(lambda: said))
+			self.assertTrue(self.alarm.sounding)
+			self.assertTrue(f.wait_until(lambda: not self.alarm.sounding))
+
 	def test_a_ring_not_stopped_plays_to_its_end(self):
 		with (
 			mock.patch.object(_Player, "RATE", _Player.RATE * 100),

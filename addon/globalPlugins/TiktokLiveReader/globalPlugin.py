@@ -61,6 +61,9 @@ NAV_GESTURES = {
 # program's own context menu (the user's choice, 2026-11-30).
 NAVIGATION_SCRIPTS = {"nextItem", "prevItem", "firstItem", "lastItem", "prevFile", "nextFile"}
 
+# From the end of a recording to the question about a newer FFmpeg, which would cut what is
+# said then, and between looks whether anything else is open.
+OFFER_PAUSE = 5000
 
 TRACKED_KEYS = {"comments", "events", "followers", "gifts", "likes", "visitors", "shares", "requests"}
 
@@ -113,6 +116,10 @@ class GlobalPlugin(NVDA_GlobalPlugin):
 		# The lives whose recording the user stopped: it does not start again by itself.
 		self._recordingStoppedIn = set()
 		self._closed = threading.Event()
+		# The question about a newer FFmpeg is on its way, open, or answered with yes
+		# and being installed.
+		self._offeringFFmpeg = False
+		ffmpeg_setup.clean()
 		self._viewerMenuOpening = False
 		# The last key was one of the navigation's, or went to the viewer menu and
 		# its dialogs (``_viewerMenuBusy``).
@@ -544,6 +551,7 @@ class GlobalPlugin(NVDA_GlobalPlugin):
 				self._recordingWanted = False
 				# Translators: Announced when the recording of the live stops.
 				ui.message(_("Recording stopped"))
+				self._offer_newer_ffmpeg()
 
 			wx.CallAfter(report)
 
@@ -558,6 +566,8 @@ class GlobalPlugin(NVDA_GlobalPlugin):
 		if stopped and say:
 			# Translators: Announced when the recording of the live stops.
 			ui.message(_("Recording stopped"))
+		if stopped:
+			self._offer_newer_ffmpeg()
 		return stopped
 
 	def _turn_off_auto_recording(self):
@@ -570,20 +580,56 @@ class GlobalPlugin(NVDA_GlobalPlugin):
 		if ffmpeg_setup.executable():
 			then()
 			return
+		self._ask_about_ffmpeg(
+			# Translators: Asked before downloading FFmpeg, which recording needs. {size} is the download's size in megabytes.
+			_("Recording needs FFmpeg, a free program of about {size} MB. Install it now?"),
+			yes=lambda: self._install_ffmpeg(then, otherwise),
+			no=lambda: otherwise and otherwise(),
+		)
+
+	def _offer_newer_ffmpeg(self):
+		"""After a recording, so that none of the live is lost to the download: ask to
+		replace an FFmpeg older than the add-on's, once for each version."""
+		if self._closed.is_set() or self._offeringFFmpeg or not ffmpeg_setup.newer_available():
+			return
+		self._offeringFFmpeg = True
+
+		def over():
+			self._offeringFFmpeg = False
+
+		def declined():
+			ffmpeg_setup.decline()
+			over()
+
+		def ask():
+			if self._closed.is_set() or self.recording.active:
+				# Asked after that recording.
+				over()
+				return
+			if self._settingsDialog or self._viewerMenuBusy or announcer.alarm.sounding:
+				wx.CallLater(OFFER_PAUSE, ask)
+				return
+			self._ask_about_ffmpeg(
+				# Translators: Asked after a recording when the add-on comes with a newer FFmpeg than the one installed. {size} is the download's size in megabytes.
+				_("A newer version of FFmpeg is available for recording, about {size} MB. Install it now?"),
+				yes=lambda: self._install_ffmpeg(over, over),
+				no=declined,
+			)
+
+		wx.CallLater(OFFER_PAUSE, ask)
+
+	def _ask_about_ffmpeg(self, question, yes, no):
 		yes_button = message.DefaultButton.YES.value._replace(
-			callback=lambda payload=None: self._install_ffmpeg(then, otherwise),
+			callback=lambda payload=None: yes(),
 			defaultFocus=True,
 		)
 		no_button = message.DefaultButton.NO.value._replace(
-			callback=lambda payload=None: otherwise and otherwise(),
+			callback=lambda payload=None: no(),
 			fallbackAction=True,
 		)
 		dialog = message.MessageDialog(
 			gui.mainFrame,
-			# Translators: Asked before downloading FFmpeg, which recording needs. {size} is the download's size in megabytes.
-			_("Recording needs FFmpeg, a free program of about {size} MB. Install it now?").format(
-				size=ffmpeg_setup.size_mb()
-			),
+			question.format(size=ffmpeg_setup.size_mb()),
 			_("TikTok Live Reader"),
 			message.DialogType.STANDARD,
 			buttons=(yes_button, no_button),

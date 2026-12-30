@@ -1,23 +1,33 @@
 """FFmpeg for recording lives: downloaded when first needed and kept in NVDA's
-configuration folder, so add-on updates keep it. A versioned release on GitHub,
-checked against its SHA-256 before anything is unpacked (docs/dev/plan.md)."""
+configuration folder, so add-on updates keep it; one that comes with a newer FFmpeg
+offers it after a recording. A versioned release on GitHub, checked against its
+SHA-256 before anything is unpacked (docs/dev/plan.md)."""
 
 import hashlib
+import re
 import shutil
 import ssl
 import urllib.request
 import zipfile
 
 from . import settings
+from logHandler import log
 
-URL = "https://github.com/GyanD/codexffmpeg/releases/download/9.0.2/ffmpeg-9.0.2-essentials_build.zip"
-SIZE = 114_768_076
-SHA256 = "60f467265b1e312373dbcd92200c2618a74850f98d3d078e94296bb3fa2047ba"
+VERSION = "9.1"
+URL = (
+	f"https://github.com/GyanD/codexffmpeg/releases/download/{VERSION}/ffmpeg-{VERSION}-essentials_build.zip"
+)
+SIZE = 119_467_219
+SHA256 = "b9bbbb3acece000cbeec994f856649354e52c773807841e78908374b24d658fd"
 # The archive's members kept, by their names in the FFmpeg folder.
 MEMBERS = {
-	"ffmpeg.exe": "ffmpeg-9.0.2-essentials_build/bin/ffmpeg.exe",
-	"LICENSE.txt": "ffmpeg-9.0.2-essentials_build/LICENSE",
+	"ffmpeg.exe": f"ffmpeg-{VERSION}-essentials_build/bin/ffmpeg.exe",
+	"LICENSE.txt": f"ffmpeg-{VERSION}-essentials_build/LICENSE",
 }
+# In the FFmpeg folder: the version there (none beside the 9.0.2 of 2.0's test builds)
+# and the newer one the user declined.
+INSTALLED = "version.txt"
+DECLINED = "declined.txt"
 CHUNK = 256 * 1024
 
 
@@ -33,6 +43,40 @@ def executable():
 	"""FFmpeg's path when it is installed, else None."""
 	path = folder() / "ffmpeg.exe"
 	return path if path.is_file() else None
+
+
+def _version(name):
+	"""The version written in the FFmpeg folder's file ``name``, as numbers to compare."""
+	try:
+		text = (folder() / name).read_text(encoding="utf-8")
+	except (OSError, ValueError):
+		return ()
+	return tuple(int(number) for number in re.findall(r"\d+", text))
+
+
+def newer_available():
+	"""Whether the FFmpeg installed is older than this add-on's, and that one was not
+	declined."""
+	ours = tuple(int(number) for number in VERSION.split("."))
+	return executable() is not None and _version(INSTALLED) < ours and _version(DECLINED) != ours
+
+
+def decline():
+	"""Keep the FFmpeg installed; the next newer one is offered again."""
+	try:
+		(folder() / DECLINED).write_text(VERSION, encoding="utf-8")
+	except OSError:
+		log.debugWarning("TikTok Live Reader: the FFmpeg declined was not noted", exc_info=True)
+
+
+def _work_folder():
+	return folder().with_name(folder().name + ".download")
+
+
+def clean():
+	"""Remove what an installation left: the FFmpeg it replaced, when that was still
+	recording."""
+	shutil.rmtree(_work_folder(), ignore_errors=True)
 
 
 def size_mb():
@@ -54,11 +98,12 @@ def _tls():
 def install(progress=None, canceled=lambda: False):
 	"""Download, check and unpack FFmpeg; returns its path. ``progress(done, total)``
 	gets the bytes downloaded; ``canceled()`` returning True stops the download
-	(Canceled). Raises OSError or ValueError on failure, leaving nothing behind."""
+	(Canceled). Raises OSError or ValueError on failure, leaving nothing behind and
+	an FFmpeg installed before as it was."""
 	target = folder()
-	work = target.with_name(target.name + ".download")
-	shutil.rmtree(work, ignore_errors=True)
-	work.mkdir(parents=True)
+	work = _work_folder()
+	clean()
+	work.mkdir(parents=True, exist_ok=True)
 	try:
 		archive = work / "ffmpeg.zip"
 		digest = hashlib.sha256()
@@ -88,8 +133,18 @@ def install(progress=None, canceled=lambda: False):
 			for name, member in MEMBERS.items():
 				with zipped.open(member) as source, open(unpacked / name, "wb") as copy:
 					shutil.copyfileobj(source, copy)
-		shutil.rmtree(target, ignore_errors=True)
-		unpacked.rename(target)
+		(unpacked / INSTALLED).write_text(VERSION, encoding="utf-8")
+		# A running FFmpeg cannot be deleted, but its folder can be renamed: a
+		# recording under way goes on with the old one.
+		old = work / "old"
+		if target.exists():
+			target.rename(old)
+		try:
+			unpacked.rename(target)
+		except OSError:
+			if old.exists():
+				old.rename(target)
+			raise
 	finally:
-		shutil.rmtree(work, ignore_errors=True)
+		clean()
 	return target / "ffmpeg.exe"

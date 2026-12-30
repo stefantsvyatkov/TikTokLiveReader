@@ -265,11 +265,15 @@ release, so the sandbox needs its network; certifi's authorities, as a fresh
 Windows lacks GitHub's issuer) behind the progress dialog, says "Recording
 started", and after "Recording stopped" leaves one MP4 in the run's
 `recordings` folder (copied into its results). `recording-installed` puts
-FFmpeg in place first, so no dialog is shown; since 2026-12-28 it also loses the live
+FFmpeg in place first, so no dialog is shown before recording; since 2026-12-28 it also loses the live
 while recording (`replay_client.py`'s control value "lost": the connection drops and
 new ones are refused until it changes) and expects "Attempting to connect..." once,
 the live found again after more than 9 s and one recording going on through it (F90). Before F90
-the add-on gave up ("Connection unsuccessful.", "Recording stopped").
+the add-on gave up ("Connection unsuccessful.", "Recording stopped"). Since 2026-12-31 its
+FFmpeg is an older one without a version: a newer one is offered after the recording,
+declined with Escape and not offered again; offered once more, accepted while the old one
+records (downloaded from GitHub), it takes its place, that recording goes on, and the next
+one is made with it.
 
 Every run fails when NVDA leaves a crash dump: a crashed NVDA restarts and
 writes its log anew, so the driver's log check cannot see it (F39); the agent

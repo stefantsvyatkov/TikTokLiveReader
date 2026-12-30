@@ -5,6 +5,7 @@ import dataclasses
 import importlib.util
 import json
 import re
+import shutil
 import stat
 import sys
 import tempfile
@@ -703,6 +704,128 @@ class Recording(PluginTest):
 		stream = room_info({"hd": "https://cdn/hd.flv", "ao": "https://cdn/ao.flv"})
 		plugin.recording = G.recorder.LiveRecording(room_info=lambda username: stream)
 		return plugin
+
+	def record(self, plugin):
+		"""Start a recording and wait until it says so."""
+		support.spoken.clear()
+		plugin.script_toggleRecording(None)
+		self.assertTrue(f.wait_until(said("Recording started")), support.spoken)
+
+	def offers(self):
+		return [dialog for dialog in support.dialogs if "newer version of FFmpeg" in dialog.message]
+
+	def with_old_ffmpeg(self):
+		"""A plugin whose FFmpeg is older than the add-on's; what installs it is noted."""
+		folder = self.ffmpeg.folder()
+		folder.mkdir(parents=True, exist_ok=True)
+		self.addCleanup(shutil.rmtree, folder, ignore_errors=True)
+		support.later.clear()
+		support.dialogs.clear()
+		self.addCleanup(support.later.clear)
+		plugin = self.plugin()
+		self.installs = []
+		plugin._install_ffmpeg = lambda then, otherwise=None: self.installs.append((then, otherwise))
+		return plugin
+
+	def test_a_newer_ffmpeg_is_offered_after_the_recording(self):
+		plugin = self.with_old_ffmpeg()
+		self.start(plugin)
+		self.record(plugin)
+		support.run_later()
+		self.assertEqual(self.offers(), [])
+		plugin.script_toggleRecording(None)
+		self.assertEqual(support.spoken[-1], "Recording stopped")
+		self.assertEqual(self.offers(), [])
+		self.assertEqual([pause for pause, _function in support.later], [G.OFFER_PAUSE])
+		support.run_later()
+		self.assertEqual(len(self.offers()), 1)
+		self.assertIn(f"about {self.ffmpeg.size_mb()} MB", self.offers()[0].message)
+		self.offers()[0].press("yes")
+		self.assertEqual(len(self.installs), 1)
+		# Asked no more while it installs, and again after a failure.
+		plugin._offer_newer_ffmpeg()
+		self.assertEqual(support.later, [])
+		self.installs[0][1]()
+		plugin._offer_newer_ffmpeg()
+		support.run_later()
+		self.assertEqual(len(self.offers()), 2)
+
+	def test_a_newer_ffmpeg_declined_is_not_offered_again(self):
+		plugin = self.with_old_ffmpeg()
+		self.start(plugin)
+		self.record(plugin)
+		plugin.script_toggleRecording(None)
+		support.run_later()
+		self.offers()[0].press("no")
+		self.assertEqual(self.installs, [])
+		self.record(plugin)
+		plugin.script_toggleRecording(None)
+		self.assertEqual(support.later, [])
+		self.assertEqual(len(self.offers()), 1)
+
+	def test_a_newer_ffmpeg_is_offered_when_the_live_has_ended(self):
+		plugin = self.with_old_ffmpeg()
+		self.start(plugin, 1.5, f.live_ended(), end="clean")
+		self.record(plugin)
+		self.assertTrue(f.wait_until(said("The live has ended")), support.spoken)
+		self.assertTrue(f.wait_until(lambda: support.later), support.spoken)
+		support.run_later()
+		self.assertEqual(len(self.offers()), 1)
+
+	def test_a_newer_ffmpeg_is_offered_when_the_stream_was_lost(self):
+		for name, value in (("WATCH", 0.05), ("RESTART_PAUSE", 0.05)):
+			self.addCleanup(setattr, G.recorder, name, getattr(G.recorder, name))
+			setattr(G.recorder, name, value)
+		plugin = self.with_old_ffmpeg()
+		answers = ["https://cdn/cut.flv"]
+		ended = {**room_info({"hd": "https://cdn/fail.flv"}), "status": G.recorder.ROOM_ENDED}
+		plugin.recording = G.recorder.LiveRecording(
+			room_info=lambda username: room_info({"hd": answers.pop()}) if answers else ended
+		)
+		self.start(plugin)
+		self.record(plugin)
+		self.assertTrue(f.wait_until(said("Recording stopped")), support.spoken)
+		self.assertTrue(f.wait_until(lambda: support.later), support.spoken)
+		support.run_later()
+		self.assertEqual(len(self.offers()), 1)
+
+	def test_the_offer_waits_for_the_next_recording_to_end(self):
+		plugin = self.with_old_ffmpeg()
+		self.start(plugin)
+		self.record(plugin)
+		plugin.script_toggleRecording(None)
+		self.record(plugin)
+		support.run_later()
+		self.assertEqual((self.offers(), support.later), ([], []))
+		plugin.script_toggleRecording(None)
+		support.run_later()
+		self.assertEqual(len(self.offers()), 1)
+
+	def test_the_offer_waits_for_what_is_open_or_sounding(self):
+		plugin = self.with_old_ffmpeg()
+		self.start(plugin)
+		self.record(plugin)
+		plugin.script_toggleRecording(None)
+		plugin._settingsDialog = object()
+		support.run_later()
+		plugin._settingsDialog = None
+		plugin._viewerMenuBusy = True
+		support.run_later()
+		plugin._viewerMenuBusy = False
+		with mock.patch.object(type(G.announcer.alarm), "sounding", True):
+			support.run_later()
+		self.assertEqual(self.offers(), [])
+		support.run_later()
+		self.assertEqual(len(self.offers()), 1)
+
+	def test_nothing_is_offered_as_nvda_closes(self):
+		plugin = self.with_old_ffmpeg()
+		self.start(plugin)
+		self.record(plugin)
+		plugin.script_toggleRecording(None)
+		plugin.terminate()
+		support.run_later()
+		self.assertEqual((self.offers(), support.later), ([], []))
 
 	def finished_recording(self):
 		"""The one recording, once FFmpeg has ended its file."""

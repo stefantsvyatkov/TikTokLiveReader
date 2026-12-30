@@ -8,6 +8,7 @@ reads or writes the developer's real settings.
 
 import atexit
 import collections
+import functools
 import importlib
 import shutil
 import sys
@@ -29,6 +30,8 @@ spoken = []
 dialogs = []
 clipboard = []
 keys_sent = []
+# (milliseconds, function) of every wx.CallLater, run by ``run_later``.
+later = []
 # What the add-on registered with inputCore.decide_executeGesture.
 deciders = []
 # (level, message) of everything the add-on logged.
@@ -114,6 +117,14 @@ class _MessageDialog:
 				button.callback(None)
 
 
+def run_later():
+	"""Run what waits in ``later``; what it puts there again stays."""
+	waiting = later[:]
+	later.clear()
+	for _pause, function in waiting:
+		function()
+
+
 class _Log:
 	def _record(self, level):
 		def record(message, *args, exc_info=False, **kwargs):
@@ -161,6 +172,7 @@ def _install_nvda_stand_ins():
 	_module(
 		"wx",
 		CallAfter=lambda function, *args, **kwargs: function(*args, **kwargs),
+		CallLater=lambda pause, function, *args: later.append((pause, functools.partial(function, *args))),
 		Dialog=type("Dialog", (), {}),
 	)
 	_module("NVDAState", WritePaths=types.SimpleNamespace(configDir=str(NVDA_CONFIG)))

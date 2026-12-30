@@ -181,6 +181,26 @@ class OutOfReach(unittest.TestCase):
 		store.append(store.COMMENTS, "new")
 		self.assertEqual(self.lines()[-2:], ["missed 2", "new"])
 
+	def test_the_first_line_is_there_while_the_file_is_read_again(self):
+		# F100
+		(store.folder / "comments.txt").write_text("kept\n", encoding="utf-8")
+		self.assertEqual(store.read_entries("comments.txt"), ["kept"])
+		seen = []
+		read = store._read
+
+		def looked_at_meanwhile(name):
+			now = read(name)
+			seen.append(store.read_entries(name))
+			return now
+
+		with mock.patch.object(store, "_read", looked_at_meanwhile):
+			store.append("comments.txt", "new")
+		self.assertEqual(seen, [["kept", "new"]] * 2)
+		self.assertEqual(store.read_entries("comments.txt"), ["kept", "new"])
+		store.append("comments.txt", "next")
+		self.assertEqual(store.read_entries("comments.txt"), ["kept", "new", "next"])
+		self.assertEqual((store.folder / "comments.txt").read_text(encoding="utf-8"), "kept\nnew\nnext\n")
+
 	def test_a_waiting_line_is_written_by_the_next_that_can_be(self):
 		with self.unreadable():
 			with mock.patch("builtins.open", side_effect=PermissionError("busy")):

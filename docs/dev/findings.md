@@ -627,6 +627,10 @@ GPT-6.3-Astra then read these fixes alone and found eight faults in them, all ri
 - F99 The top lists' new lines were known before their old ones were forgotten: with
   50,000 lines kept, each writing pushed comments out (F88). The two minutes and the
   pauses of F90 have a test now.
+- F100 Fixed on 2026-12-31, found by a test that failed 5 times in 20 since F94-F99: the
+  first line added to a file kept from before was out of navigation's sight while the file
+  was read again ("3 of 3" for "3 of 4"), a moment on a disk, longer in a slow folder. It
+  leaves the waiting lines only once it is in memory.
 
 Not taken, as rare or small beside their cost: a live restarted while connecting again
 whose archive fails (the lines stay in the files, its top lists are lost); a recording

@@ -152,16 +152,16 @@ def _add_waiting(name):
 	text = _fuller(_memory.get(name), _read(name))
 	with open(folder / name, "a", encoding="utf-8") as handle:
 		handle.write(lines)
-	del _waiting[name]
 	now = _read(name)
 	text = _fuller(text, now if now is None else now.removesuffix(lines))
-	if text is None:
+	if text is not None and now != text + lines:
+		_put(name, text + lines)
 		return
-	if now == text + lines:
+	if text is not None:
 		_memory[name] = now
 		_ours.add(name)
-	else:
-		_put(name, text + lines)
+	# Only now: until the file is read again, navigation finds the lines here (F100).
+	del _waiting[name]
 
 
 def load():

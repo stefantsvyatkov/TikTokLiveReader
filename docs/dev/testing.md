@@ -162,7 +162,13 @@ A8A87CB823DA0C62CFBAE4A444AE5AE238D54DC82AD6D46D3FDB3FEF082799B2); the runs
 before that date used 2026.3beta4. Since 2026-12-30, at the owner's word, the newest
 stable release takes 2026.3's place: 2026.3.3 of 2026-12-20 (signed by NV Access, SHA-256
 30825468FF67AFA161C7BE0BA28560FAA5A93A16A99F7E374A0F966612AEEB8E, the digest GitHub gives);
-2.0 has not been run on it yet. On 2026-10-28 every scenario passed on
+every scenario passed on it that evening (358 checks, 22 of 22 answers in the stress run,
+median 0.13 s), and `smoke` on 2026.1.1 with the manifest's new minimum. From the same day the
+runs are on the two ends alone, the
+minimum (2026.1.1, no longer 2026.1, which was never tested; the add-on store lists it) and the
+newest: of the standard modules the add-on and `lib/` import, none is missing only in a middle
+version's `library.zip` (2026.1.1, 2026.2, 2026.3 and 2026.3.3 compared; `secrets` is still the
+only one that 2026.1.1 lacks and the later have). On 2026-10-28 every scenario passed on
 2026.3 (`smoke`, `smoke-bg`, `settings`, `conflicts`, `conflicts-store`,
 `stress`, `recording`, `recording-installed`): the same answers and times as
 on the beta, NVDA's memory 158 MB before and 240 MB after the stress run, and

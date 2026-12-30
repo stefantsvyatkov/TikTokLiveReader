@@ -6,8 +6,8 @@ live recording.
 
 ## Decisions
 
-- Minimum NVDA 2026.1 (Python 3.13, 64-bit only); `lastTestedNVDAVersion`
-  2026.3 once tested on it. 2026.3 keeps `BACK_COMPAT_TO = 2026.1` and has no
+- Minimum NVDA 2026.1.1 since 2026-12-30, 2026.1 before (Python 3.13, 64-bit only); `lastTestedNVDAVersion`
+  2026.3.3, tested on it the same day. 2026.3 keeps `BACK_COMPAT_TO = 2026.1` and has no
   breaking add-on API changes.
 - Settings stay in the separate `tiktokLiveReader.ini` in NVDA's config
   folder (not `config.conf`: changes would go into whichever profile is

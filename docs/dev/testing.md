@@ -159,7 +159,10 @@ add-on off (F27).
 Since 2026-10-28 the versions are 2026.1.1, 2026.2 and 2026.3, the latest of
 each line (2026.3 is NV Access's signed 2026.3.0.58174, SHA-256
 A8A87CB823DA0C62CFBAE4A444AE5AE238D54DC82AD6D46D3FDB3FEF082799B2); the runs
-before that date used 2026.3beta4. On 2026-10-28 every scenario passed on
+before that date used 2026.3beta4. Since 2026-12-30, at the owner's word, the newest
+stable release takes 2026.3's place: 2026.3.3 of 2026-12-20 (signed by NV Access, SHA-256
+30825468FF67AFA161C7BE0BA28560FAA5A93A16A99F7E374A0F966612AEEB8E, the digest GitHub gives);
+2.0 has not been run on it yet. On 2026-10-28 every scenario passed on
 2026.3 (`smoke`, `smoke-bg`, `settings`, `conflicts`, `conflicts-store`,
 `stress`, `recording`, `recording-installed`): the same answers and times as
 on the beta, NVDA's memory 158 MB before and 240 MB after the stress run, and

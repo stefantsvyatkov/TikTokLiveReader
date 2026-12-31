@@ -163,8 +163,10 @@ before that date used 2026.3beta4. Since 2026-12-30, at the owner's word, the ne
 stable release takes 2026.3's place: 2026.3.3 of 2026-12-20 (signed by NV Access, SHA-256
 30825468FF67AFA161C7BE0BA28560FAA5A93A16A99F7E374A0F966612AEEB8E, the digest GitHub gives);
 every scenario passed on it that evening (358 checks, 22 of 22 answers in the stress run,
-median 0.13 s), and `smoke` on 2026.1.1 with the manifest's new minimum. From the same day the
-runs are on the two ends alone, the
+median 0.13 s), and `smoke` on 2026.1.1 with the manifest's new minimum. On 2026-12-31, with
+FFmpeg 9.1 and the question about it, everything passed on 2026.3.3 but `recording-installed`,
+which found F101; after its fix that one passed twice on each version (42 checks), and
+`recording` and `smoke` on both. Since 2026-12-30 the runs are on the two ends alone, the
 minimum (2026.1.1, no longer 2026.1, which was never tested; the add-on store lists it) and the
 newest: of the standard modules the add-on and `lib/` import, none is missing only in a middle
 version's `library.zip` (2026.1.1, 2026.2, 2026.3 and 2026.3.3 compared; `secrets` is still the

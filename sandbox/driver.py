@@ -797,7 +797,7 @@ def newer_ffmpeg(run, serve):
 	run.check("the question leaves time for what was said before it", waited > 3, f"{waited:.1f} s")
 	check_centered(run, "TikTok Live Reader", "the question in the middle of the screen")
 	press("escape")
-	time.sleep(1)
+	time.sleep(4)  # Noted 2 s later.
 	run.check("declined", (folder / "declined.txt").is_file())
 	serve()
 	run.press_and_hear("nvda+shift+control+e", r"^Recording started$", "records with the old one", timeout=30)

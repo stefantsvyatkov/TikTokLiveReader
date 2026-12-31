@@ -644,7 +644,11 @@ class GlobalPlugin(NVDA_GlobalPlugin):
 			message.DialogType.STANDARD,
 			buttons=(yes_button, no_button),
 		)
+		# From a timer, not a key, it would open behind the window in front, unheard (F48, F101).
+		gui.mainFrame.prePopup()
+		popup.bring_to_front(gui.mainFrame.GetHandle())
 		dialog.Show()
+		gui.mainFrame.postPopup()
 
 	def _install_ffmpeg(self, then, otherwise=None):
 		"""Download FFmpeg in a worker thread behind a progress dialog with Cancel."""

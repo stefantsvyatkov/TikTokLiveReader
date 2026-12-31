@@ -631,6 +631,10 @@ GPT-6.3-Astra then read these fixes alone and found eight faults in them, all ri
   first line added to a file kept from before was out of navigation's sight while the file
   was read again ("3 of 3" for "3 of 4"), a moment on a disk, longer in a slow folder. It
   leaves the waiting lines only once it is in memory.
+- F101 Fixed on 2026-12-31, before anyone had it: the question about a newer FFmpeg comes
+  from a timer, so Windows did not let NVDA (without UIAccess) take the foreground: it
+  opened behind the window in front, unsaid (2 of 3 sandbox runs; "Foreground took too
+  long to change"). Shown as the viewer's menu is (F48).
 
 Not taken, as rare or small beside their cost: a live restarted while connecting again
 whose archive fails (the lines stay in the files, its top lists are lost); a recording

@@ -695,6 +695,13 @@ class Recording(PluginTest):
 		self.ffmpeg = support.load("ffmpeg_setup")
 		self.addCleanup(setattr, self.ffmpeg, "executable", self.ffmpeg.executable)
 		self.ffmpeg.executable = lambda: FAKE_FFMPEG
+		self.front = mock.Mock()
+		for patch in (
+			mock.patch.object(G.gui, "mainFrame", self.front.frame),
+			mock.patch.object(G.popup, "bring_to_front", self.front.bring),
+		):
+			patch.start()
+			self.addCleanup(patch.stop)
 		self.addCleanup(setattr, G.recorder, "SETTLE", G.recorder.SETTLE)
 		G.recorder.SETTLE = 0.3
 		self.folder = Path(tempfile.mkdtemp(dir=support.ROOT))
@@ -740,6 +747,17 @@ class Recording(PluginTest):
 		support.run_later()
 		self.assertEqual(len(self.offers()), 1)
 		self.assertIn(f"about {self.ffmpeg.size_mb()} MB", self.offers()[0].message)
+		# F101
+		frame = self.front.frame
+		self.assertEqual(
+			self.front.mock_calls,
+			[
+				mock.call.frame.prePopup(),
+				mock.call.frame.GetHandle(),
+				mock.call.bring(frame.GetHandle.return_value),
+				mock.call.frame.postPopup(),
+			],
+		)
 		self.offers()[0].press("yes")
 		self.assertEqual(len(self.installs), 1)
 		# Asked no more while it installs, and again after a failure.

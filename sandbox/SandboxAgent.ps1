@@ -265,6 +265,15 @@ while ($true) {
             $recording | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
             $exitCode = 1
         }
+        # The question about a newer FFmpeg, open as NVDA closed, was not answered (newer_ffmpeg in driver.py).
+        if ($scenario -eq "recording-installed") {
+            if (Test-Path (Join-Path $config "tiktokLiveReader-ffmpeg\declined.txt")) {
+                Add-Content -Path (Join-Path $out "results.txt") -Value "FAIL  closing NVDA does not decline the newer FFmpeg  - declined.txt written"
+                $exitCode = 1
+            } else {
+                Add-Content -Path (Join-Path $out "results.txt") -Value "PASS  closing NVDA does not decline the newer FFmpeg"
+            }
+        }
         # A crashed NVDA restarts and writes its log anew, so the driver's log check
         # cannot see it; the dump it leaves can.
         if (Test-Path (Join-Path $out "nvda_crash.dmp")) {

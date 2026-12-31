@@ -7,6 +7,7 @@ import hashlib
 import re
 import shutil
 import ssl
+import time
 import urllib.request
 import zipfile
 
@@ -28,6 +29,10 @@ MEMBERS = {
 # and the newer one the user declined.
 INSTALLED = "version.txt"
 DECLINED = "declined.txt"
+# In the folder an installation works in: the FFmpeg being replaced.
+OLD = "old"
+RENAME_TRIES = 10
+RENAME_PAUSE = 0.3
 CHUNK = 256 * 1024
 
 
@@ -75,8 +80,27 @@ def _work_folder():
 
 def clean():
 	"""Remove what an installation left: the FFmpeg it replaced, when that was still
-	recording."""
+	recording. One that has nothing in its place is put back first."""
+	old = _work_folder() / OLD
+	if old.exists() and not folder().exists():
+		try:
+			_rename(old, folder())
+		except OSError:
+			log.debugWarning("TikTok Live Reader: the FFmpeg replaced was not put back", exc_info=True)
+			return
 	shutil.rmtree(_work_folder(), ignore_errors=True)
+
+
+def _rename(path, target):
+	"""Tried again for a while: an antivirus may hold a program just written."""
+	for left in reversed(range(RENAME_TRIES)):
+		try:
+			path.rename(target)
+			return
+		except OSError:
+			if not left:
+				raise
+			time.sleep(RENAME_PAUSE)
 
 
 def size_mb():
@@ -128,7 +152,7 @@ def install(progress=None, canceled=lambda: False):
 		if digest.hexdigest() != SHA256:
 			raise ValueError("the download is not the expected FFmpeg (SHA-256 differs)")
 		unpacked = work / "unpacked"
-		unpacked.mkdir()
+		unpacked.mkdir(exist_ok=True)
 		with zipfile.ZipFile(archive) as zipped:
 			for name, member in MEMBERS.items():
 				with zipped.open(member) as source, open(unpacked / name, "wb") as copy:
@@ -136,15 +160,11 @@ def install(progress=None, canceled=lambda: False):
 		(unpacked / INSTALLED).write_text(VERSION, encoding="utf-8")
 		# A running FFmpeg cannot be deleted, but its folder can be renamed: a
 		# recording under way goes on with the old one.
-		old = work / "old"
+		if canceled():
+			raise Canceled()
 		if target.exists():
-			target.rename(old)
-		try:
-			unpacked.rename(target)
-		except OSError:
-			if old.exists():
-				old.rename(target)
-			raise
+			_rename(target, work / OLD)
+		_rename(unpacked, target)
 	finally:
 		clean()
 	return target / "ffmpeg.exe"

@@ -52,6 +52,9 @@ class Install(unittest.TestCase):
 		self.saved = (setup.URL, setup.SIZE, setup.SHA256, setup.CHUNK)
 		self.server = None
 		shutil.rmtree(setup.folder(), ignore_errors=True)
+		patch = mock.patch.object(setup, "RENAME_PAUSE", 0.01)
+		patch.start()
+		self.addCleanup(patch.stop)
 
 	def tearDown(self):
 		setup.URL, setup.SIZE, setup.SHA256, setup.CHUNK = self.saved
@@ -160,6 +163,50 @@ class Install(unittest.TestCase):
 
 		with mock.patch.object(Path, "rename", refuse), self.assertRaises(OSError):
 			setup.install()
+		self.assertEqual(setup.executable().read_bytes(), b"MZ old ffmpeg")
+
+	def test_one_that_cannot_be_put_back_either_is_kept_for_later(self):
+		self.installed("9.0.2")
+		self.serve(archive())
+		rename = Path.rename
+
+		def refuse(path, target):
+			if path.name in ("unpacked", "old"):
+				raise PermissionError("in use")
+			return rename(path, target)
+
+		with mock.patch.object(Path, "rename", refuse), self.assertRaises(OSError):
+			setup.install()
+		self.assertIsNone(setup.executable())
+		setup.clean()
+		self.assertEqual(setup.executable().read_bytes(), b"MZ old ffmpeg")
+		self.assertFalse(setup._work_folder().exists())
+
+	def test_a_new_one_held_for_a_moment_is_put_in_place(self):
+		self.installed("9.0.2")
+		self.serve(archive())
+		rename = Path.rename
+		refusals = [PermissionError("scanned")] * 3
+
+		def refuse(path, target):
+			if path.name == "unpacked" and refusals:
+				raise refusals.pop()
+			return rename(path, target)
+
+		with mock.patch.object(Path, "rename", refuse):
+			setup.install()
+		self.assertEqual(setup.executable().read_bytes(), b"MZ fake ffmpeg")
+
+	def test_canceling_after_the_last_byte_keeps_the_old_one(self):
+		self.installed("9.0.2")
+		body = archive()
+		self.serve(body)
+		downloaded = []
+		with self.assertRaises(setup.Canceled):
+			setup.install(
+				lambda done, total: done == total and downloaded.append(True),
+				canceled=lambda: bool(downloaded),
+			)
 		self.assertEqual(setup.executable().read_bytes(), b"MZ old ffmpeg")
 
 	def test_a_running_ffmpeg_goes_on_while_the_newer_takes_its_place(self):

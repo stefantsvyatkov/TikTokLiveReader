@@ -273,7 +273,8 @@ the add-on gave up ("Connection unsuccessful.", "Recording stopped"). Since 2026
 FFmpeg is an older one without a version: a newer one is offered after the recording,
 declined with Escape and not offered again; offered once more, accepted while the old one
 records (downloaded from GitHub), it takes its place, that recording goes on, and the next
-one is made with it.
+one is made with it. At the end the question is left open while NVDA closes, which must not
+count as "No".
 
 Every run fails when NVDA leaves a crash dump: a crashed NVDA restarts and
 writes its log anew, so the driver's log check cannot see it (F39); the agent

@@ -787,7 +787,8 @@ def recorded(run, count, name):
 
 def newer_ffmpeg(run, serve):
 	"""The question about a newer FFmpeg, once after a recording: declined, not asked
-	again; accepted while the old one records, it is replaced and that goes on."""
+	again; accepted while the old one records, it is replaced and that goes on; left open
+	as NVDA closes."""
 	folder = run.texts.parent / "config" / "tiktokLiveReader-ffmpeg"
 	old = (folder / "ffmpeg.exe").stat().st_size
 	stopped = time.monotonic()
@@ -836,6 +837,14 @@ def newer_ffmpeg(run, serve):
 	said = run.since_mark()
 	run.check("nothing more to offer", not any(re.search(NEWER_FFMPEG, text) for text in said), repr(said))
 	recorded(run, 5, "five recordings")
+
+	# Left open: NVDA answers it with "No" as it closes, which must not count (the agent looks).
+	(folder / "version.txt").write_text("9.0", encoding="utf-8")
+	serve()
+	run.press_and_hear("nvda+shift+control+e", r"^Recording started$", "recording started", timeout=30)
+	time.sleep(3)
+	run.press_and_hear("nvda+shift+control+e", r"^Recording stopped$", "recording stopped")
+	run.hear(NEWER_FFMPEG, "the question left open", timeout=15)
 
 
 def scenario_recording_installed(run):

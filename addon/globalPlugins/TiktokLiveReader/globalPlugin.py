@@ -62,8 +62,11 @@ NAV_GESTURES = {
 NAVIGATION_SCRIPTS = {"nextItem", "prevItem", "firstItem", "lastItem", "prevFile", "nextFile"}
 
 # From the end of a recording to the question about a newer FFmpeg, which would cut what is
-# said then, and between looks whether anything else is open.
+# said then, and between looks whether a recording is on or anything else is open.
 OFFER_PAUSE = 5000
+# From "No" to noting it. NVDA answers a question left open with its "No" as it closes:
+# that is no answer.
+DECLINE_PAUSE = 2000
 
 TRACKED_KEYS = {"comments", "events", "followers", "gifts", "likes", "visitors", "shares", "requests"}
 
@@ -116,8 +119,9 @@ class GlobalPlugin(NVDA_GlobalPlugin):
 		# The lives whose recording the user stopped: it does not start again by itself.
 		self._recordingStoppedIn = set()
 		self._closed = threading.Event()
-		# The question about a newer FFmpeg is on its way, open, or answered with yes
-		# and being installed.
+		# The question about a newer FFmpeg: its timer, and whether it is open or
+		# answered with yes and being installed.
+		self._offerTimer = None
 		self._offeringFFmpeg = False
 		ffmpeg_setup.clean()
 		self._viewerMenuOpening = False
@@ -592,31 +596,37 @@ class GlobalPlugin(NVDA_GlobalPlugin):
 		replace an FFmpeg older than the add-on's, once for each version."""
 		if self._closed.is_set() or self._offeringFFmpeg or not ffmpeg_setup.newer_available():
 			return
+		self._drop_offer()
+		self._offerTimer = wx.CallLater(OFFER_PAUSE, self._ask_about_newer_ffmpeg)
+
+	def _drop_offer(self):
+		timer, self._offerTimer = self._offerTimer, None
+		if timer is not None:
+			timer.Stop()
+
+	def _ask_about_newer_ffmpeg(self):
+		self._offerTimer = None
+		if self._closed.is_set():
+			return
+		if self.recording.active or self._settingsDialog or self._viewerMenuBusy or announcer.alarm.sounding:
+			self._offerTimer = wx.CallLater(OFFER_PAUSE, self._ask_about_newer_ffmpeg)
+			return
 		self._offeringFFmpeg = True
 
 		def over():
 			self._offeringFFmpeg = False
 
 		def declined():
-			ffmpeg_setup.decline()
+			if not self._closed.is_set():
+				ffmpeg_setup.decline()
 			over()
 
-		def ask():
-			if self._closed.is_set() or self.recording.active:
-				# Asked after that recording.
-				over()
-				return
-			if self._settingsDialog or self._viewerMenuBusy or announcer.alarm.sounding:
-				wx.CallLater(OFFER_PAUSE, ask)
-				return
-			self._ask_about_ffmpeg(
-				# Translators: Asked after a recording when the add-on comes with a newer FFmpeg than the one installed. {size} is the download's size in megabytes.
-				_("A newer version of FFmpeg is available for recording, about {size} MB. Install it now?"),
-				yes=lambda: self._install_ffmpeg(over, over),
-				no=declined,
-			)
-
-		wx.CallLater(OFFER_PAUSE, ask)
+		self._ask_about_ffmpeg(
+			# Translators: Asked after a recording when the add-on comes with a newer FFmpeg than the one installed. {size} is the download's size in megabytes.
+			_("A newer version of FFmpeg is available for recording, about {size} MB. Install it now?"),
+			yes=lambda: self._install_ffmpeg(over, over),
+			no=lambda: wx.CallLater(DECLINE_PAUSE, declined),
+		)
 
 	def _ask_about_ffmpeg(self, question, yes, no):
 		yes_button = message.DefaultButton.YES.value._replace(
@@ -982,6 +992,7 @@ class GlobalPlugin(NVDA_GlobalPlugin):
 		self._closed.set()
 		self._connectionToken = self._recordingAttempt = None
 		self.active = self._connected = self._recordingWanted = False
+		self._drop_offer()
 		try:
 			announcer.alarm.stop()
 			self.recording.stop(wait=True)

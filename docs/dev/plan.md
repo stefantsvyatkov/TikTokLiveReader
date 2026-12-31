@@ -229,14 +229,18 @@ the same here; his polls the same day for what differs in a live):
 - Asked after a recording, not before it: the live does not wait for the download.
   The question comes 5 s after the recording ended, however it did, so it does not cut
   what is said then, and waits for the settings dialog, a viewer's menu and the puzzle's
-  alarm; when another recording has started, it comes after that one.
+  alarm; when another recording has started, it comes 5 s after that one.
 - "No" (Escape too) keeps the old one until an add-on with a newer version still
-  (`declined.txt`); a download canceled or failed is offered after the next recording.
+  (`declined.txt`); a download canceled or failed is offered after the next recording. NVDA
+  answers an open question with its "No" as it closes (`MessageDialog.closeInstances`), so
+  a "No" is noted 2 s later, which a closing NVDA does not reach.
 - "A newer version of FFmpeg is available for recording, about {size} MB. Install it
   now?" / "Има по-нова версия на FFmpeg за записа, около {size} MB. Да се инсталира ли
   сега?" In the guides only the size changed.
 - Windows does not delete a running program but renames its folder: a recording or a
-  join under way goes on with the old FFmpeg, which NVDA's next start removes.
+  join under way goes on with the old FFmpeg, which NVDA's next start removes. A rename
+  refused (an antivirus looking at the new one) is tried for 3 s; an old one that could not
+  be put back stays beside and is put back by the next start or installation.
 - To move to another version: `VERSION`, `SIZE` and `SHA256` in `ffmpeg_setup.py` and the
   size in the three guides. 9.1 was tried on the host: FLV over HTTP into MP4 and MP3,
   stopped with "q" (0.1-0.2 s), killed (both readable to the end) and joined.

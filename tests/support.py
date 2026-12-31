@@ -30,7 +30,7 @@ spoken = []
 dialogs = []
 clipboard = []
 keys_sent = []
-# (milliseconds, function) of every wx.CallLater, run by ``run_later``.
+# Every wx.CallLater not run or stopped yet, for ``run_later``.
 later = []
 # What the add-on registered with inputCore.decide_executeGesture.
 deciders = []
@@ -121,8 +121,19 @@ def run_later():
 	"""Run what waits in ``later``; what it puts there again stays."""
 	waiting = later[:]
 	later.clear()
-	for _pause, function in waiting:
-		function()
+	for call in waiting:
+		call.function()
+
+
+class _CallLater:
+	def __init__(self, pause, function, *args):
+		self.pause = pause
+		self.function = functools.partial(function, *args)
+		later.append(self)
+
+	def Stop(self):
+		if self in later:
+			later.remove(self)
 
 
 class _Log:
@@ -172,7 +183,7 @@ def _install_nvda_stand_ins():
 	_module(
 		"wx",
 		CallAfter=lambda function, *args, **kwargs: function(*args, **kwargs),
-		CallLater=lambda pause, function, *args: later.append((pause, functools.partial(function, *args))),
+		CallLater=_CallLater,
 		Dialog=type("Dialog", (), {}),
 	)
 	_module("NVDAState", WritePaths=types.SimpleNamespace(configDir=str(NVDA_CONFIG)))

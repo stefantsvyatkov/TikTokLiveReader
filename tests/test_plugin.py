@@ -736,7 +736,7 @@ class Recording(PluginTest):
 		plugin.script_toggleRecording(None)
 		self.assertEqual(support.spoken[-1], "Recording stopped")
 		self.assertEqual(self.offers(), [])
-		self.assertEqual([pause for pause, _function in support.later], [G.OFFER_PAUSE])
+		self.assertEqual([call.pause for call in support.later], [G.OFFER_PAUSE])
 		support.run_later()
 		self.assertEqual(len(self.offers()), 1)
 		self.assertIn(f"about {self.ffmpeg.size_mb()} MB", self.offers()[0].message)
@@ -757,6 +757,7 @@ class Recording(PluginTest):
 		plugin.script_toggleRecording(None)
 		support.run_later()
 		self.offers()[0].press("no")
+		support.run_later()
 		self.assertEqual(self.installs, [])
 		self.record(plugin)
 		plugin.script_toggleRecording(None)
@@ -796,10 +797,42 @@ class Recording(PluginTest):
 		plugin.script_toggleRecording(None)
 		self.record(plugin)
 		support.run_later()
-		self.assertEqual((self.offers(), support.later), ([], []))
+		self.assertEqual(self.offers(), [])
+		(waiting,) = support.later
 		plugin.script_toggleRecording(None)
+		# The whole pause again, after this one.
+		self.assertEqual(len(support.later), 1)
+		self.assertIsNot(support.later[0], waiting)
 		support.run_later()
 		self.assertEqual(len(self.offers()), 1)
+
+	def test_the_offer_comes_when_the_next_recording_cannot_start(self):
+		plugin = self.with_old_ffmpeg()
+		self.start(plugin)
+		self.record(plugin)
+		plugin.script_toggleRecording(None)
+		answer = threading.Event()
+		stream = room_info({"hd": "https://cdn/fail.flv"})
+		plugin.recording = G.recorder.LiveRecording(room_info=lambda username: answer.wait(5) and stream)
+		plugin.script_toggleRecording(None)
+		support.run_later()
+		self.assertEqual(self.offers(), [])
+		answer.set()
+		self.assertTrue(f.wait_until(said("Could not start recording")), support.spoken)
+		support.run_later()
+		self.assertEqual(len(self.offers()), 1)
+
+	def test_nvda_closing_the_question_does_not_decline(self):
+		plugin = self.with_old_ffmpeg()
+		self.start(plugin)
+		self.record(plugin)
+		plugin.script_toggleRecording(None)
+		support.run_later()
+		# As NVDA closes, before the add-on: gui.message.MessageDialog.closeInstances.
+		self.offers()[0].press("no")
+		plugin.terminate()
+		support.run_later()
+		self.assertTrue(self.ffmpeg.newer_available())
 
 	def test_the_offer_waits_for_what_is_open_or_sounding(self):
 		plugin = self.with_old_ffmpeg()

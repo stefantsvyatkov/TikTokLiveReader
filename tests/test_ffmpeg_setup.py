@@ -197,16 +197,19 @@ class Install(unittest.TestCase):
 			setup.install()
 		self.assertEqual(setup.executable().read_bytes(), b"MZ fake ffmpeg")
 
-	def test_canceling_after_the_last_byte_keeps_the_old_one(self):
+	def test_canceling_while_it_is_unpacked_keeps_the_old_one(self):
 		self.installed("9.0.2")
-		body = archive()
-		self.serve(body)
-		downloaded = []
-		with self.assertRaises(setup.Canceled):
-			setup.install(
-				lambda done, total: done == total and downloaded.append(True),
-				canceled=lambda: bool(downloaded),
-			)
+		self.serve(archive())
+		unpacking = threading.Event()
+
+		def unpack(path):
+			unpacking.set()
+			return zipfile.ZipFile(path)
+
+		stand_in = mock.Mock(ZipFile=unpack)
+		with mock.patch.object(setup, "zipfile", stand_in), self.assertRaises(setup.Canceled):
+			setup.install(canceled=unpacking.is_set)
+		self.assertTrue(unpacking.is_set())
 		self.assertEqual(setup.executable().read_bytes(), b"MZ old ffmpeg")
 
 	def test_a_running_ffmpeg_goes_on_while_the_newer_takes_its_place(self):

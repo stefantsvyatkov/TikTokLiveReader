@@ -682,6 +682,10 @@ class GlobalPlugin(NVDA_GlobalPlugin):
 				shown[0] = percent
 				wx.CallAfter(update, percent, round(done / (1024 * 1024)))
 
+		def is_canceled():
+			# The dialog itself too: nothing updates it while the archive is unpacked.
+			return canceled.is_set() or self._closed.is_set() or progress.WasCancelled()
+
 		def finished(error):
 			progress.Hide()
 			progress.Destroy()
@@ -702,7 +706,7 @@ class GlobalPlugin(NVDA_GlobalPlugin):
 		def work():
 			error = None
 			try:
-				ffmpeg_setup.install(on_progress, lambda: canceled.is_set() or self._closed.is_set())
+				ffmpeg_setup.install(on_progress, is_canceled)
 			except Exception as failure:
 				if not isinstance(failure, ffmpeg_setup.Canceled):
 					log.warning("TikTok Live Reader: installing FFmpeg", exc_info=True)

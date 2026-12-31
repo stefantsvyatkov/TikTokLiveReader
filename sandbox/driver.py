@@ -814,6 +814,22 @@ def newer_ffmpeg(run, serve):
 	time.sleep(3)
 	run.press_and_hear("nvda+shift+control+e", r"^Recording stopped$", "recording stopped")
 	run.hear(NEWER_FFMPEG, "offers it for the next version", timeout=15)
+	run.mark = len(run.log.speech())
+	press("enter")
+	run.hear(r"^Downloading FFmpeg dialog", "the progress dialog", timeout=30)
+	press("escape")
+	time.sleep(5)
+	said = run.since_mark()
+	run.check(
+		"canceled, the old one stays",
+		"FFmpeg is installed" not in said and (folder / "ffmpeg.exe").stat().st_size == old,
+		repr(said),
+	)
+	serve()
+	run.press_and_hear("nvda+shift+control+e", r"^Recording started$", "recording started", timeout=30)
+	time.sleep(3)
+	run.press_and_hear("nvda+shift+control+e", r"^Recording stopped$", "recording stopped")
+	run.hear(NEWER_FFMPEG, "offered again after a canceled download", timeout=15)
 	serve()
 	run.press_and_hear(
 		"nvda+shift+control+e", r"^Recording started$", "records with the question open", timeout=30
@@ -836,7 +852,7 @@ def newer_ffmpeg(run, serve):
 	time.sleep(8)
 	said = run.since_mark()
 	run.check("nothing more to offer", not any(re.search(NEWER_FFMPEG, text) for text in said), repr(said))
-	recorded(run, 5, "five recordings")
+	recorded(run, 6, "six recordings")
 
 	# Left open: NVDA answers it with "No" as it closes, which must not count (the agent looks).
 	(folder / "version.txt").write_text("9.0", encoding="utf-8")

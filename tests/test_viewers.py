@@ -561,6 +561,9 @@ class TheMenu(PluginTest):
 
 	def on_line(self, *frames):
 		self.start(self.plugin, *frames, lines=len(frames))
+		# The viewer is noted after the line is written.
+		last = self.read(self.plugin, "comments.txt")[-1]
+		self.assertTrue(f.wait_until(lambda: viewers.for_line(last)), last)
 		self.navigate("script_nextItem")
 		support.spoken.clear()
 
